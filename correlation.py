@@ -177,7 +177,10 @@ def is_match(corr_scores, threshold=0.75, min_consistent_offsets=3, max_offset_d
             return True
     return False
 
-def correlate(source_file, fingerprints_dir):
+# default minimum correlation (0..1) for a song to count as found
+default_threshold = 0.60
+
+def correlate(source_file, fingerprints_dir, threshold=default_threshold):
     fingerprints = get_fingerprints(fingerprints_dir)
     duration = get_audio_duration(source_file) # In seconds
     window = sample_time
@@ -209,7 +212,7 @@ def correlate(source_file, fingerprints_dir):
             corr = compare(source_fingerprint, short_fingerprint, span_to_use, step)
             offsets = list(numpy.arange(-span_to_use, span_to_use + 1, step))
             corr_scores = list(zip(corr, offsets))
-            if is_match(corr_scores, threshold=0.60, min_consistent_offsets=1, max_offset_deviation=5):
+            if is_match(corr_scores, threshold=threshold, min_consistent_offsets=1, max_offset_deviation=5):
                 max_corr_index, max_corr_offset = get_max_corr(corr, span_to_use, step)
                 print(f"Match found between {source_file} (offset {offset}s) and {short_clip_fp_path}")
                 print(f"Correlation: {corr[max_corr_index] * 100.0:.2f}% at offset {max_corr_offset}")

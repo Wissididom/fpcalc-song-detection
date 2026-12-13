@@ -77,9 +77,10 @@ fingerprint, so you can re-run it after adding songs.
 
 | Option | Default | Description |
 |---|---|---|
-| `-sf`, `--search-file` | `input.mp4` | Video or audio file to search (anything ffmpeg can read) |
+| `-sf`, `--search-file` | *(required)* | Video or audio file to search (anything ffmpeg can read) |
 | `-fp`, `--fingerprints` | `fingerprints` | Directory with the `.fpcalc` files from step 1 |
 | `-s`, `--seconds` | off | Include seconds in timestamps (`H:mm:ss`) |
+| `-t`, `--threshold` | `60` | Minimum similarity in percent for a song to count as found. Raise it if you get false positives. |
 
 The program prints progress while it runs, then the song list at the end. Each
 line is `timestamp - song`, where the song is its path inside `fingerprints/`
@@ -115,7 +116,6 @@ Adjust these in `correlation.py`:
 | `step` | `1` | Shift increment for that alignment |
 | `min_overlap` | `20` | Minimum number of overlapping points for a comparison to count |
 | `window_step` (in `correlate`) | `10` | Seconds between windows. Lower is more precise, but slower. |
-| `threshold` (in `correlate`) | `0.60` | Minimum similarity for a match. Raise it if you get false positives. |
 
 ## Limitations
 

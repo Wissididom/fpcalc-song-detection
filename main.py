@@ -2,16 +2,25 @@
 # main.py
 import argparse
 
-from correlation import correlate, get_audio_duration
+from correlation import correlate, default_threshold, get_audio_duration
 
 SECONDS_PER_DAY = 24 * 60 * 60
 
 def initialize():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("-sf", "--search-file", help="file to search through for songs")
-    parser.add_argument("-fp", "--fingerprints", default="fingerprints", help="fingerprints directory")
+    parser = argparse.ArgumentParser(description="List the songs that play in a long video or audio file.")
+    parser.add_argument("-sf", "--search-file", required=True, help="file to search through for songs")
+    parser.add_argument("-fp", "--fingerprints", default="fingerprints", help="fingerprints directory (default: %(default)s)")
     parser.add_argument("-s", "--seconds", action="store_true", help="include seconds in timestamps (H:mm:ss instead of H:mm)")
+    parser.add_argument("-t", "--threshold", type=percentage, default=default_threshold * 100,
+                        help="minimum correlation in percent for a song to count as found (default: %(default).0f)")
     return parser.parse_args()
+
+def percentage(value):
+    value = float(value)
+    if not 0 <= value <= 100:
+        raise argparse.ArgumentTypeError(f"must be between 0 and 100, got {value:g}")
+    return value
+
 
 def format_timestamp(total_seconds, show_days=False, show_seconds=False):
     """
@@ -48,6 +57,5 @@ def make_songlist(found_songs, duration=0, show_seconds=False):
 
 if __name__ == "__main__":
     args = initialize()
-    search_file = args.search_file or "input.mp4"
-    found_songs = correlate(search_file, args.fingerprints)
-    print(make_songlist(found_songs, get_audio_duration(search_file), args.seconds))
+    found_songs = correlate(args.search_file, args.fingerprints, threshold=args.threshold / 100)
+    print(make_songlist(found_songs, get_audio_duration(args.search_file), args.seconds))
