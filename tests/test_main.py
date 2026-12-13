@@ -1,6 +1,7 @@
 import pytest
 
 from fpcalc_song_detection.cli import format_timestamp, make_songlist, parse_args
+from fpcalc_song_detection.correlation import Match
 
 
 @pytest.mark.parametrize(
@@ -25,7 +26,7 @@ def test_format_timestamp(seconds, show_days, show_seconds, expected):
     assert format_timestamp(seconds, show_days, show_seconds) == expected
 
 
-SONGS = [("Artist/A", 95.0, 60.4), ("Artist/B", 93.0, 3767.0), ("Artist/B", 90.0, 4000.0)]
+SONGS = [Match("Artist/A", 60.4, 200.0, 95.0), Match("Artist/B", 3767.0, 3900.0, 93.0), Match("Artist/B", 4000.0, 4100.0, 90.0)]
 
 
 def test_make_songlist_short_input():
@@ -67,3 +68,12 @@ def test_parse_args_generate_defaults():
     args = parse_args(["generate"])
     assert (args.songs, args.fingerprints, args.force) == ("songs", "fingerprints", False)
     assert args.jobs >= 1
+
+
+def test_make_songlist_rounds_to_the_nearest_second():
+    assert make_songlist([Match("A", 119.6, 200.0, 90.0)], duration=300, show_seconds=True) == "0:02:00 - A"
+
+
+def test_parse_args_min_duration():
+    assert parse_args(["-sf", "x"]).min_duration == 40
+    assert parse_args(["-sf", "x", "-d", "25"]).min_duration == 25

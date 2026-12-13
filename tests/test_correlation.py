@@ -5,11 +5,13 @@ import pytest
 
 from fpcalc_song_detection.correlation import (
     find_matches,
+    find_plays,
     get_fingerprint,
     get_fingerprints,
     parse_fingerprint,
     similarity_curve,
     song_name,
+    split_segments,
 )
 
 
@@ -105,3 +107,80 @@ def test_get_fingerprints_ignores_other_files(tmp_path):
         (tmp_path / name).write_text("")
     found = [os.path.relpath(p, tmp_path).replace(os.sep, "/") for p in get_fingerprints(str(tmp_path))]
     assert found == ["A/b.mp3.fpcalc", "a.mp3.fpcalc"]
+
+
+# --- partial matching ------------------------------------------------------
+
+SEGMENT = 50  # items per segment in these tests
+WINDOW = 10
+
+
+def plays_of(source, song, min_items=100, threshold=0.75):
+    return [(first, end) for first, end, _ in find_plays(source, song, threshold, min_items, SEGMENT, WINDOW)]
+
+
+def test_split_segments_keeps_long_enough_remainder():
+    song = numpy.arange(130, dtype=numpy.uint32)
+    assert [(offset, len(segment)) for offset, segment in split_segments(song, 50)] == [(0, 50), (50, 50), (100, 30)]
+    assert [offset for offset, _ in split_segments(song[:120], 50)] == [0, 50]  # 20 < 25 dropped
+    assert [offset for offset, _ in split_segments(song[:10], 50)] == [0]  # a short song is one segment
+
+
+def test_find_plays_whole_song():
+    source = random_fingerprint(2000, seed=10)
+    song = source[500:800].copy()
+    assert plays_of(source, song) == [(500, 800)]
+
+
+def test_find_plays_song_cut_in_and_cut_out():
+    song = random_fingerprint(300, seed=11)
+    source = random_fingerprint(2000, seed=12)
+    source[1000:1170] = song[80:250]  # starts 80 items into the song, stops 50 before its end
+    [(first, end)] = plays_of(source, song)
+    # edges are accurate to a couple of items
+    assert abs(first - 1000) <= 2 and abs(end - 1170) <= 2
+
+
+def test_find_plays_song_already_playing_when_the_file_starts():
+    song = random_fingerprint(300, seed=13)
+    source = random_fingerprint(1000, seed=14)
+    source[:180] = song[120:]
+    assert plays_of(source, song) == [(0, 180)]
+
+
+def test_find_plays_song_still_playing_when_the_file_ends():
+    song = random_fingerprint(300, seed=15)
+    source = random_fingerprint(1000, seed=16)
+    source[880:] = song[:120]
+    assert plays_of(source, song) == [(880, 1000)]
+
+
+def test_find_plays_ignores_excerpts_shorter_than_min_items():
+    song = random_fingerprint(300, seed=17)
+    source = random_fingerprint(1000, seed=18)
+    source[400:480] = song[100:180]  # an 80 item "preview"
+    assert plays_of(source, song, min_items=100) == []
+    assert plays_of(source, song, min_items=60) == [(400, 480)]
+
+
+def test_find_plays_survives_a_talked_over_middle():
+    source = random_fingerprint(2000, seed=19)
+    song = source[500:800].copy()
+    source[600:700] = random_fingerprint(100, seed=20)  # 100 items of something else
+    assert plays_of(source, song) == [(500, 800)]
+
+
+def test_find_plays_repeated_song_and_chorus():
+    chorus = random_fingerprint(60, seed=21)
+    verses = [random_fingerprint(60, seed=seed) for seed in (22, 23, 24)]
+    song = numpy.concatenate([verses[0], chorus, verses[1], chorus, verses[2]])
+    source = random_fingerprint(3000, seed=25)
+    source[200:500] = song
+    source[1500:1800] = song
+    # the repeated chorus doesn't create extra plays, but a second play is found
+    assert plays_of(source, song) == [(200, 500), (1500, 1800)]
+
+
+def test_find_plays_unrelated_song():
+    source = random_fingerprint(2000, seed=26)
+    assert plays_of(source, random_fingerprint(300, seed=27)) == []
