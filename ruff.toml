@@ -1,7 +1,0 @@
-target-version = "py312"
-line-length = 140
-extend-exclude = ["venv"]
-
-[lint]
-# pyflakes, pycodestyle errors, import sorting, bugbear, pyupgrade
-select = ["F", "E", "W", "I", "B", "UP"]

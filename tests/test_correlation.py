@@ -3,7 +3,7 @@ import os
 import numpy
 import pytest
 
-from correlation import find_matches, get_fingerprint, parse_fingerprint, similarity_curve, song_name
+from fpcalc_song_detection.correlation import find_matches, get_fingerprint, parse_fingerprint, similarity_curve, song_name
 
 
 @pytest.mark.parametrize(

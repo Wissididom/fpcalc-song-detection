@@ -48,7 +48,21 @@ an archive was built by this repository's CI:
 gh attestation verify fpcalc-song-detection-linux-x86_64.tar.gz --repo Wissididom/fpcalc-song-detection
 ```
 
-### From source
+### With pip
+
+Install it as a command with [pipx](https://pipx.pypa.io) (or `uv tool install`,
+or `pip install` inside a virtual environment):
+
+```sh
+pipx install git+https://github.com/Wissididom/fpcalc-song-detection.git
+fpcalc-song-detection --help
+```
+
+In the commands below, use `fpcalc-song-detection` instead of
+`./fpcalc-song-detection`. `fpcalc-gen` isn't installed this way, but you can
+get it from the repository.
+
+### From a checkout
 
 ```sh
 git clone https://github.com/Wissididom/fpcalc-song-detection.git
@@ -138,17 +152,23 @@ or miss songs that are talked over (lower it). These constants live in
 ## Development
 
 ```sh
-pip install -r requirements-dev.txt
+pip install -r requirements-dev.txt -e .
 ruff check .
 zizmor .
 python -m pytest
 ```
 
 The end-to-end test (`tests/test_end_to_end.py`) generates songs and a mix,
-then runs `fpcalc-gen` and `main.py` on them. It's skipped if `fpcalc` or
+then runs `fpcalc-gen` and the CLI on them. It's skipped if `fpcalc` or
 `ffmpeg` is missing. CI runs lint (ruff for Python, [zizmor](https://docs.zizmor.sh) for the
 GitHub Actions workflows) and tests on every push and pull request.
 The nightly release is only published when they pass.
+
+The code lives in the `fpcalc_song_detection` package (`cli.py` for the
+command line, `correlation.py` for fingerprinting and matching). The project
+metadata and the ruff and pytest settings are in `pyproject.toml`. The
+version is `__version__` in `fpcalc_song_detection/__init__.py`.
+`requirements*.txt` pin exact versions for CI and the release build.
 
 ## Credits
 

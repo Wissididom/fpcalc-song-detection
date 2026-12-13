@@ -1,1 +1,2 @@
+# Exact versions for CI and the release build. The supported range is in pyproject.toml.
 numpy==2.5.5
