@@ -128,6 +128,19 @@ or miss songs that are talked over (lower it). These constants live in
 - Songs that are very quiet, heavily talked over, pitched or sped up may not
   be detected.
 
+## Development
+
+```sh
+pip install -r requirements-dev.txt
+ruff check .
+python -m pytest
+```
+
+The end-to-end test (`tests/test_end_to_end.py`) generates songs and a mix,
+then runs `fpcalc-gen` and `main.py` on them. It's skipped if `fpcalc` or
+`ffmpeg` is missing. CI runs lint and tests on every push and pull request.
+The nightly release is only published when they pass.
+
 ## Credits
 
 This project is based on [kdave/audio-compare](https://github.com/kdave/audio-compare),

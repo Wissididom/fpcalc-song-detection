@@ -1,0 +1,92 @@
+import os
+
+import numpy
+import pytest
+
+from correlation import find_matches, get_fingerprint, parse_fingerprint, similarity_curve, song_name
+
+
+@pytest.mark.parametrize(
+    ("path", "directory", "expected"),
+    [
+        ("fingerprints/A/Song.mp3.fpcalc", "fingerprints", "A/Song"),
+        ("fingerprints/A/Song.mp3.fpcalc", "fingerprints/", "A/Song"),
+        ("./fingerprints/A/Song.mp3.fpcalc", "./fingerprints/", "A/Song"),
+        ("fp/Remix.mp3 Edit.mp3.fpcalc", "fp", "Remix.mp3 Edit"),
+        ("fp/Song feat. X.fpcalc", "fp", "Song feat. X"),
+        ("fp/Track.FLAC.fpcalc", "fp", "Track"),
+    ],
+)
+def test_song_name(path, directory, expected):
+    assert song_name(path, directory) == expected.replace("/", os.sep)
+
+
+def test_parse_fingerprint():
+    parsed = parse_fingerprint("DURATION=5\nFINGERPRINT=1,2,4294967295\n", "test")
+    assert parsed.dtype == numpy.uint32
+    assert parsed.tolist() == [1, 2, 4294967295]
+
+
+@pytest.mark.parametrize("content", ["", "ERROR: Could not open the input file\n"])
+def test_parse_fingerprint_without_marker(content):
+    with pytest.raises(ValueError, match="Fingerprint not found in test"):
+        parse_fingerprint(content, "test")
+
+
+def test_parse_fingerprint_malformed():
+    with pytest.raises(ValueError, match="Malformed fingerprint in test"):
+        parse_fingerprint("FINGERPRINT=1,x,3", "test")
+
+
+def test_get_fingerprint_names_the_file(tmp_path):
+    path = tmp_path / "empty.fpcalc"
+    path.write_text("")
+    with pytest.raises(ValueError, match="empty.fpcalc"):
+        get_fingerprint(str(path))
+
+
+def random_fingerprint(length, seed):
+    return numpy.random.default_rng(seed).integers(0, 2**32, size=length, dtype=numpy.uint32)
+
+
+def test_similarity_curve_finds_exact_position():
+    source = random_fingerprint(1000, seed=1)
+    song = source[300:500].copy()
+    scores = similarity_curve(source, song, min_overlap=50)
+    assert scores[300] == 1.0
+    assert numpy.nanargmax(scores) == 300
+    # unrelated positions are around 50 % matching bits
+    assert 0.45 < numpy.nanmedian(scores) < 0.55
+
+
+def test_similarity_curve_compares_partial_song_at_the_end():
+    source = random_fingerprint(1000, seed=2)
+    song = numpy.concatenate([source[900:], random_fingerprint(100, seed=3)])
+    scores = similarity_curve(source, song, min_overlap=50)
+    # only the first 100 items overlap, and they match exactly
+    assert scores[900] == 1.0
+    # fewer than min_overlap items left
+    assert numpy.isnan(scores[951:]).all()
+    assert not numpy.isnan(scores[950])
+
+
+def test_similarity_curve_song_shorter_than_min_overlap():
+    source = random_fingerprint(100, seed=4)
+    song = source[10:20].copy()
+    scores = similarity_curve(source, song, min_overlap=50)
+    assert scores[10] == 1.0
+    # positions where the whole song no longer fits are not compared
+    assert numpy.isnan(scores[91:]).all()
+
+
+def test_find_matches_keeps_best_peak_per_song_length():
+    scores = numpy.full(1000, 0.5)
+    scores[100:110] = numpy.linspace(0.8, 0.9, 10)  # peak at 109
+    scores[150] = 0.85  # within min_distance of 109: suppressed
+    scores[400] = 0.95  # far enough: second play
+    scores[990] = numpy.nan
+    assert find_matches(scores, threshold=0.75, min_distance=100) == [109, 400]
+
+
+def test_find_matches_nothing_above_threshold():
+    assert find_matches(numpy.full(10, 0.5), threshold=0.75, min_distance=5) == []
