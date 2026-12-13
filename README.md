@@ -120,6 +120,11 @@ Adjust these in `correlation.py`:
 - Songs that are very quiet, heavily talked over, pitched or sped up may not
   be detected.
 
+## Credits
+
+This project is based on [kdave/audio-compare](https://github.com/kdave/audio-compare),
+which provided the original fingerprint cross-correlation approach.
+
 ## License
 
 [MIT](LICENSE)
