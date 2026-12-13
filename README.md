@@ -102,17 +102,28 @@ Other files are ignored.
 
 This writes one fingerprint per song to `fingerprints/`, mirroring the folder
 structure (`songs/Artist/Song.mp3` → `fingerprints/Artist/Song.mp3.fpcalc`).
-It runs in parallel on all CPU cores and skips songs that already have a
-fingerprint, so you can re-run it after adding songs. Songs that can't be read
-are reported, no fingerprint is written for them, and the command exits with
-status 1.
+It runs in parallel on all CPU cores. Re-run it whenever your songs change:
+
+- new songs get a fingerprint;
+- changed songs get a new one: each fingerprint gets its song's modification
+  time, and if they differ, the song was changed or replaced (even by an older
+  file);
+- fingerprints that only cover part of a song (from `fpcalc-gen`, older
+  versions or `--length`) are re-created;
+- up-to-date fingerprints are skipped;
+- fingerprints whose song is gone are reported, since they would still be
+  found by searches; `--prune` deletes them.
+
+Songs that can't be read are reported, no fingerprint is written for them, and
+the command exits with status 1.
 
 | Option | Default | Description |
 |---|---|---|
 | `-i`, `--songs` | `songs` | Folder with the songs |
 | `-o`, `--fingerprints` | `fingerprints` | Where to write the fingerprints |
 | `-j`, `--jobs` | number of CPUs | Songs to fingerprint in parallel |
-| `-f`, `--force` | off | Also re-create fingerprints that already exist |
+| `-f`, `--force` | off | Re-create all fingerprints, even up-to-date ones |
+| `--prune` | off | Delete fingerprints whose song no longer exists |
 | `-l`, `--length` | `0` | Only fingerprint the first this many seconds of each song (`0`: the whole song) |
 
 (This replaces the old `fpcalc-gen` script. That one only fingerprinted the
@@ -226,10 +237,12 @@ These constants live in `correlation.py`:
 
 ## Limitations
 
-- Fingerprints made before whole songs were fingerprinted (by `fpcalc-gen`
-  or older versions) only cover the first 500 s of each song. They still
-  work, but later parts of longer songs aren't recognised. Re-create them
-  with `generate --force`.
+- Fingerprints made by `fpcalc-gen` only cover the first 500 s of each song.
+  They still work, but later parts of longer songs aren't recognised until
+  `generate` re-creates them (it does so automatically).
+- `generate` notices changed songs by their modification time. A song
+  replaced by a different file with the same modification time isn't
+  noticed; use `generate --force` then.
 - Songs that are very quiet, heavily talked over, pitched or sped up may not
   be detected.
 - Very short songs (under `--min-duration`) must be heard almost completely

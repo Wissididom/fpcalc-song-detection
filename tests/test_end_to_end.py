@@ -114,4 +114,28 @@ def test_generate_skips_broken_files_and_reports_failure(tmp_path):
         [sys.executable, "-m", "fpcalc_song_detection", "generate"],
         cwd=tmp_path, capture_output=True, text=True, env={**os.environ, "PYTHONPATH": ROOT},
     )
-    assert "0 fingerprinted, 1 already existed, 1 failed" in again.stderr
+    assert "0 fingerprinted, 1 up to date, 1 failed" in again.stderr
+
+
+def test_generate_updates_changed_and_removed_songs(tmp_path):
+    songs = tmp_path / "songs"
+    songs.mkdir()
+    write_wav(songs / "a.wav", make_song(1, 20))
+    write_wav(songs / "b.wav", make_song(2, 20))
+    fingerprints = tmp_path / "fingerprints"
+    run_cli(tmp_path, "generate")
+    old_a = (fingerprints / "a.wav.fpcalc").read_text()
+
+    # replace a.wav with a different song that has an older modification time
+    write_wav(songs / "a.wav", make_song(3, 20))
+    os.utime(songs / "a.wav", (1_600_000_000, 1_600_000_000))
+    (songs / "b.wav").unlink()
+    result = run_cli(tmp_path, "generate")
+    assert "Processed (song changed)" in result.stderr
+    assert (fingerprints / "a.wav.fpcalc").read_text() != old_a
+    assert "Song no longer exists" in result.stderr
+    assert (fingerprints / "b.wav.fpcalc").exists()
+
+    result = run_cli(tmp_path, "generate", "--prune")
+    assert "0 fingerprinted, 1 up to date, 0 failed, 1 deleted" in result.stderr
+    assert sorted(p.name for p in fingerprints.iterdir()) == ["a.wav.fpcalc"]
