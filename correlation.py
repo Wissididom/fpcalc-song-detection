@@ -69,9 +69,15 @@ def get_fingerprint(filename):
         fpcalc_content = ''.join(f.readlines())
         f.close()
         fpcalc_cache.update({filename: fpcalc_content})
-    fingerprint_index = fpcalc_content.find('FINGERPRINT=') + 12
+    fingerprint_index = fpcalc_content.find('FINGERPRINT=')
+    if fingerprint_index == -1:
+        raise ValueError(f"Fingerprint not found in {filename}")
+    fingerprint_str = fpcalc_content[fingerprint_index + len('FINGERPRINT='):].strip()
     # convert fingerprint to list of integers
-    fingerprints = list(map(int, fpcalc_content[fingerprint_index:].split(',')))
+    try:
+        fingerprints = list(map(int, fingerprint_str.split(',')))
+    except ValueError as e:
+        raise ValueError(f"Malformed fingerprint in {filename}: {e}") from e
     return fingerprints
   
 # returns correlation between lists
@@ -190,7 +196,11 @@ def correlate(source_file, fingerprints_dir):
             print(traceback.format_exc())
             continue
         for short_clip_fp_path in fingerprints:
-            short_fingerprint = get_fingerprint(short_clip_fp_path)
+            try:
+                short_fingerprint = get_fingerprint(short_clip_fp_path)
+            except ValueError as e:
+                print(f"Skipping fingerprint: {e}")
+                continue
             if len(short_fingerprint) == 0 or len(source_fingerprint) == 0:
                 continue
             span_to_use = min(span, min(len(source_fingerprint), len(short_fingerprint)) - 1)
