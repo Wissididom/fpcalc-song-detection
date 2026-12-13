@@ -4,9 +4,9 @@ Find out which songs play in a long video or audio file (a stream VOD, DJ set or
 compilation, for example) and when, and get a timestamped song list:
 
 ```
-00 - Artist - First Song
-04:12 - Artist - Second Song
-01:02:47 - Another Artist - Third Song
+0:00 - Artist - First Song
+0:04 - Artist - Second Song
+1:02 - Another Artist - Third Song
 ```
 
 It uses [Chromaprint](https://acoustid.org/chromaprint)'s `fpcalc` to fingerprint
@@ -79,11 +79,16 @@ fingerprint, so you can re-run it after adding songs.
 |---|---|---|
 | `-sf`, `--search-file` | `input.mp4` | Video or audio file to search (anything ffmpeg can read) |
 | `-fp`, `--fingerprints` | `fingerprints` | Directory with the `.fpcalc` files from step 1 |
+| `-s`, `--seconds` | off | Include seconds in timestamps (`H:mm:ss`) |
 
 The program prints progress while it runs, then the song list at the end. Each
 line is `timestamp - song`, where the song is its path inside `fingerprints/`
 without the extension. When several matches in a row are the same song, only
 the first one is listed.
+
+Timestamps are `H:mm` (e.g. `1:02`), or `H:mm:ss` with `--seconds`. If the
+searched file is longer than 24 hours, a day field is added in front:
+`D:HH:mm` (e.g. `1:03:15`), or `D:HH:mm:ss` with `--seconds`.
 
 ## How it works
 
