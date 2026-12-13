@@ -28,8 +28,10 @@ To run from source you also need Python ≥ 3.12.
 
 ### Prebuilt
 
-The [nightly release](https://github.com/Wissididom/fpcalc-song-detection/releases/tag/nightly)
-is built automatically from the latest `main` for:
+Download the archive for your platform from the
+[latest release](https://github.com/Wissididom/fpcalc-song-detection/releases/latest),
+or from the [nightly release](https://github.com/Wissididom/fpcalc-song-detection/releases/tag/nightly),
+which is built automatically from the latest `main`:
 
 | Platform | File |
 |---|---|
@@ -51,7 +53,7 @@ still need `fpcalc` and `ffmpeg` installed and on your `PATH`. For Windows,
 The macOS build isn't signed. If macOS refuses to open it, remove the
 quarantine flag once: `xattr -dr com.apple.quarantine fpcalc-song-detection`.
 
-Each nightly archive has a signed build provenance attestation. To check that
+Each release and nightly archive has a signed build provenance attestation. To check that
 an archive was built by this repository's CI:
 
 ```sh
@@ -250,6 +252,29 @@ matching, `output.py` for the output formats). The project
 metadata and the ruff and pytest settings are in `pyproject.toml`. The
 version is `__version__` in `fpcalc_song_detection/__init__.py`.
 `requirements*.txt` pin exact versions for CI and the release build.
+
+## Releasing
+
+Changes are collected under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md).
+To release version `X.Y.Z`:
+
+1. Rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and add a new, empty
+   `## [Unreleased]` above it.
+2. Set `__version__ = "X.Y.Z"` in `fpcalc_song_detection/__init__.py`.
+3. Check both with `python3 scripts/release_notes.py vX.Y.Z` (it prints the
+   release notes), and merge the change into `main`.
+4. Tag that commit and push the tag:
+
+   ```sh
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
+   ```
+
+CI then runs lint, tests and all builds, and publishes the release with the
+changelog section as notes and the archives for every platform, with signed
+build provenance. A version with a suffix, such as `v1.0.0-rc.1`, becomes a
+prerelease. If the tag doesn't match `__version__` or the changelog has no
+section for it, CI fails before building.
 
 ## Credits
 

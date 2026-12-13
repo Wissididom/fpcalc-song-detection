@@ -1,6 +1,6 @@
 name: Build
 
-# Read-only by default; only the nightly job below gets more.
+# Read-only by default; only the nightly and release jobs below get more.
 permissions:
   contents: read
 
@@ -8,13 +8,20 @@ on:
   push:
     branches:
       - main
+    # a version tag publishes a release, see "Releasing" in the README
+    tags:
+      - "v*"
   pull_request:
   workflow_dispatch:
 
-# Superseded pull request runs are cancelled; runs on main always finish.
+# Superseded pull request runs are cancelled; runs on main and tags always finish.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, github.sha) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# No dependency caches: this workflow publishes releases, so nothing it runs
+# should depend on cache contents written by other runs (cache poisoning).
+# The dependencies are small, so caching wouldn't save much anyway.
 
 jobs:
   lint:
@@ -31,8 +38,6 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-          cache: pip
-          cache-dependency-path: requirements*.txt
 
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
@@ -44,6 +49,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: zizmor --format=github .
+
+      # fail early, before building, if a release tag doesn't fit
+      - name: Check release tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: python scripts/release_notes.py "$TAG"
 
   test:
     name: test (${{ matrix.os }})
@@ -63,8 +75,6 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-          cache: pip
-          cache-dependency-path: requirements*.txt
 
       # Without these the end-to-end tests are skipped (as on Windows).
       - name: Install fpcalc and ffmpeg (Linux)
@@ -106,8 +116,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # No dependency cache here: this job's output is published, so it
-      # must not depend on cache contents written by other runs.
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -179,3 +187,51 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Nightly build" \
             --notes "Automated build of \`main\` at ${GITHUB_SHA::7} ($(date -u +'%Y-%m-%d %H:%M UTC')). May be unstable."
+
+  release:
+    name: publish release
+    needs: [lint, test, build]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the release
+      id-token: write # sign the build provenance attestation
+      attestations: write # store the build provenance attestation
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Release notes from CHANGELOG.md
+        env:
+          TAG: ${{ github.ref_name }}
+        run: python3 scripts/release_notes.py "$TAG" > release-notes.md
+
+      - name: Download artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: fpcalc-song-detection-*
+          merge-multiple: true
+          path: release
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # versions like v1.2.0-rc.1 are published as prereleases
+          prerelease=()
+          if [[ "$TAG" == *-* ]]; then prerelease=(--prerelease); fi
+          gh release create "$TAG" release/* \
+            --verify-tag \
+            --title "$TAG" \
+            --notes-file release-notes.md \
+            "${prerelease[@]}"
