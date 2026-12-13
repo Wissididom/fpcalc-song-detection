@@ -33,6 +33,8 @@ def parse_args(argv=None):
     search.add_argument("-sf", "--search-file", required=True, help="file to search through for songs")
     search.add_argument("-fp", "--fingerprints", default="fingerprints", help="fingerprints directory (default: %(default)s)")
     search.add_argument("-s", "--seconds", action="store_true", help="include seconds in timestamps (H:mm:ss instead of H:mm)")
+    search.add_argument("--exhaustive", action="store_true",
+                        help="compare every song in full instead of only those a quick index lookup finds (slower)")
     search.add_argument("-F", "--format", choices=FORMATS, default="text",
                         help="text: a song list (default), json/csv: all details including end times and scores, "
                              "chapters: YouTube chapters for a video description")
@@ -81,7 +83,10 @@ def main(argv=None):
     if args.command == "generate":
         _processed, _skipped, failed = generate(args.songs, args.fingerprints, jobs=args.jobs, force=args.force)
         sys.exit(1 if failed else 0)
-    found_songs = correlate(args.search_file, args.fingerprints, threshold=args.threshold / 100, min_duration=args.min_duration)
+    found_songs = correlate(
+        args.search_file, args.fingerprints,
+        threshold=args.threshold / 100, min_duration=args.min_duration, exhaustive=args.exhaustive,
+    )
     duration = get_audio_duration(args.search_file)
     if args.no_folders:
         found_songs = [dataclasses.replace(m, song=m.song.rsplit("/", 1)[-1]) for m in found_songs]

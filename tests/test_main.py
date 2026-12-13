@@ -84,3 +84,8 @@ def test_parse_args_output_options():
     args = parse_args(["-sf", "x", "-F", "chapters", "--no-folders", "--intro-title", "Start", "--gap-title", "Talk"])
     assert (args.format, args.no_folders, args.intro_title, args.gap_title) == ("chapters", True, "Start", "Talk")
     assert parse_args(["-sf", "x"]).format == "text"
+
+
+def test_parse_args_exhaustive():
+    assert parse_args(["-sf", "x"]).exhaustive is False
+    assert parse_args(["-sf", "x", "--exhaustive"]).exhaustive is True
