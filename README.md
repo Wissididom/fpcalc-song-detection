@@ -26,11 +26,17 @@ To run from source you also need Python ≥ 3.12.
 
 ## Installation
 
-### Prebuilt (Linux x86_64)
+### Prebuilt
 
-Download `fpcalc-song-detection-linux-x86_64.tar.gz` from the
-[nightly release](https://github.com/Wissididom/fpcalc-song-detection/releases/tag/nightly).
-It's built automatically from the latest `main`. Then:
+The [nightly release](https://github.com/Wissididom/fpcalc-song-detection/releases/tag/nightly)
+is built automatically from the latest `main` for:
+
+| Platform | File |
+|---|---|
+| Linux x86_64 | `fpcalc-song-detection-linux-x86_64.tar.gz` |
+| Linux ARM64 | `fpcalc-song-detection-linux-arm64.tar.gz` |
+| macOS (Apple Silicon) | `fpcalc-song-detection-macos-arm64.tar.gz` |
+| Windows x86_64 | `fpcalc-song-detection-windows-x86_64.zip` |
 
 ```sh
 tar -xzf fpcalc-song-detection-linux-x86_64.tar.gz
@@ -38,8 +44,12 @@ cd fpcalc-song-detection
 ./fpcalc-song-detection --help
 ```
 
-The archive also contains `fpcalc-gen`. You still need `fpcalc` and `ffmpeg`
-installed.
+On Windows, unzip it and run `fpcalc-song-detection.exe` from a terminal. You
+still need `fpcalc` and `ffmpeg` installed and on your `PATH`. For Windows,
+`fpcalc` is in the [Chromaprint downloads](https://acoustid.org/chromaprint).
+
+The macOS build isn't signed. If macOS refuses to open it, remove the
+quarantine flag once: `xattr -dr com.apple.quarantine fpcalc-song-detection`.
 
 Each nightly archive has a signed build provenance attestation. To check that
 an archive was built by this repository's CI:
@@ -59,8 +69,7 @@ fpcalc-song-detection --help
 ```
 
 In the commands below, use `fpcalc-song-detection` instead of
-`./fpcalc-song-detection`. `fpcalc-gen` isn't installed this way, but you can
-get it from the repository.
+`./fpcalc-song-detection`.
 
 ### From a checkout
 
@@ -78,23 +87,41 @@ In the commands below, use `python3 main.py` instead of `./fpcalc-song-detection
 
 ### 1. Fingerprint your songs
 
-Put the songs you want to detect, as `.mp3` files (subfolders are fine), in a `songs/`
-directory and run:
+Put the songs you want to detect in a `songs/` folder (subfolders are fine) and
+run:
 
 ```sh
-./fpcalc-gen
+./fpcalc-song-detection generate
 ```
+
+Supported files: `.mp3`, `.flac`, `.ogg`, `.opus`, `.m4a`, `.aac`, `.wav`,
+`.wma`, `.aiff`/`.aif`, and the audio track of `.mp4`, `.webm` and `.mka`.
+Other files are ignored.
 
 This writes one fingerprint per song to `fingerprints/`, mirroring the folder
 structure (`songs/Artist/Song.mp3` → `fingerprints/Artist/Song.mp3.fpcalc`).
 It runs in parallel on all CPU cores and skips songs that already have a
-fingerprint, so you can re-run it after adding songs.
+fingerprint, so you can re-run it after adding songs. Songs that can't be read
+are reported, no fingerprint is written for them, and the command exits with
+status 1.
+
+| Option | Default | Description |
+|---|---|---|
+| `-i`, `--songs` | `songs` | Folder with the songs |
+| `-o`, `--fingerprints` | `fingerprints` | Where to write the fingerprints |
+| `-j`, `--jobs` | number of CPUs | Songs to fingerprint in parallel |
+| `-f`, `--force` | off | Also re-create fingerprints that already exist |
+
+(This replaces the old `fpcalc-gen` script and writes exactly the same files.)
 
 ### 2. Search a file
 
 ```sh
-./fpcalc-song-detection -sf my-video.mp4
+./fpcalc-song-detection search -sf my-video.mp4
 ```
+
+`search` is the default command, so `./fpcalc-song-detection -sf my-video.mp4`
+works too.
 
 | Option | Default | Description |
 |---|---|---|
@@ -137,7 +164,7 @@ or miss songs that are talked over (lower it). These constants live in
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `sample_time` | `500` | Seconds from the start of each song that are compared. Keep it in step with `sample_size` in `fpcalc-gen`. |
+| `sample_time` | `500` | Seconds from the start of each song that are compared. Also the length `generate` fingerprints. |
 | `min_overlap_time` | `30` | Minimum seconds of a song that must lie within the searched file |
 | `default_threshold` | `0.75` | Default for `--threshold` |
 
@@ -145,7 +172,6 @@ or miss songs that are talked over (lower it). These constants live in
 
 - Songs are matched from their beginning. A song that's cut in or has a
   different intro scores lower and may be missed.
-- `fpcalc-gen` only picks up `.mp3` files.
 - Songs that are very quiet, heavily talked over, pitched or sped up may not
   be detected.
 
@@ -159,13 +185,14 @@ python -m pytest
 ```
 
 The end-to-end test (`tests/test_end_to_end.py`) generates songs and a mix,
-then runs `fpcalc-gen` and the CLI on them. It's skipped if `fpcalc` or
+then runs the `generate` and `search` commands on them. It's skipped if `fpcalc` or
 `ffmpeg` is missing. CI runs lint (ruff for Python, [zizmor](https://docs.zizmor.sh) for the
 GitHub Actions workflows) and tests on every push and pull request.
 The nightly release is only published when they pass.
 
 The code lives in the `fpcalc_song_detection` package (`cli.py` for the
-command line, `correlation.py` for fingerprinting and matching). The project
+command line, `generate.py` for fingerprinting songs, `correlation.py` for
+matching). The project
 metadata and the ruff and pytest settings are in `pyproject.toml`. The
 version is `__version__` in `fpcalc_song_detection/__init__.py`.
 `requirements*.txt` pin exact versions for CI and the release build.

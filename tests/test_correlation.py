@@ -3,7 +3,14 @@ import os
 import numpy
 import pytest
 
-from fpcalc_song_detection.correlation import find_matches, get_fingerprint, parse_fingerprint, similarity_curve, song_name
+from fpcalc_song_detection.correlation import (
+    find_matches,
+    get_fingerprint,
+    get_fingerprints,
+    parse_fingerprint,
+    similarity_curve,
+    song_name,
+)
 
 
 @pytest.mark.parametrize(
@@ -18,7 +25,7 @@ from fpcalc_song_detection.correlation import find_matches, get_fingerprint, par
     ],
 )
 def test_song_name(path, directory, expected):
-    assert song_name(path, directory) == expected.replace("/", os.sep)
+    assert song_name(path.replace("/", os.sep), directory.replace("/", os.sep)) == expected
 
 
 def test_parse_fingerprint():
@@ -90,3 +97,11 @@ def test_find_matches_keeps_best_peak_per_song_length():
 
 def test_find_matches_nothing_above_threshold():
     assert find_matches(numpy.full(10, 0.5), threshold=0.75, min_distance=5) == []
+
+
+def test_get_fingerprints_ignores_other_files(tmp_path):
+    (tmp_path / "A").mkdir()
+    for name in ["A/b.mp3.fpcalc", "a.mp3.fpcalc", ".DS_Store", "A/a.mp3.fpcalc.tmp"]:
+        (tmp_path / name).write_text("")
+    found = [os.path.relpath(p, tmp_path).replace(os.sep, "/") for p in get_fingerprints(str(tmp_path))]
+    assert found == ["A/b.mp3.fpcalc", "a.mp3.fpcalc"]
