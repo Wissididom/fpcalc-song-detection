@@ -47,7 +47,6 @@ def make_songlist(found_songs, duration=0, show_seconds=False):
     show_days = duration > SECONDS_PER_DAY
     lines = []
     for song_name, _correlation, offset in found_songs:
-        song_name = song_name.replace('.mp3', '')
         lines.append(f"{format_timestamp(offset, show_days, show_seconds)} - {song_name}")
     return "\n".join(lines)
 

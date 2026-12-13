@@ -53,6 +53,20 @@ def get_fingerprints(dirname):
             result.append(root + os.sep + file)
     return sorted(result)
 
+def song_name(fingerprint_path, fingerprints_dir):
+    """
+    Turn fingerprints/Artist/Song.mp3.fpcalc into Artist/Song.
+    """
+    name = os.path.relpath(fingerprint_path, fingerprints_dir)
+    if name.endswith('.fpcalc'):
+        name = name[:-len('.fpcalc')]
+    root, extension = os.path.splitext(name)
+    # strip the audio extension fpcalc-gen keeps (Song.mp3.fpcalc), but not
+    # arbitrary dotted text such as "Song feat. X"
+    if extension.lower() in ('.mp3', '.flac', '.ogg', '.opus', '.m4a', '.aac', '.wav', '.wma'):
+        name = root
+    return name
+
 def get_fingerprint(filename):
     with open(filename, "r") as f:
         return parse_fingerprint(f.read(), filename)
@@ -117,6 +131,6 @@ def correlate(source_file, fingerprints_dir, threshold=default_threshold):
         for position in find_matches(scores, threshold, min_distance=len(short_fingerprint)):
             offset = position * item_duration
             print(f"Match found: {short_clip_fp_path} at {offset:.1f}s ({scores[position] * 100.0:.2f}%)")
-            found_songs.append((short_clip_fp_path.replace(f"{fingerprints_dir}/", '').replace('.fpcalc', ''), scores[position] * 100.0, offset))
+            found_songs.append((song_name(short_clip_fp_path, fingerprints_dir), scores[position] * 100.0, offset))
     found_songs.sort(key=lambda song: song[2])
     return found_songs
