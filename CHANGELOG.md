@@ -8,12 +8,14 @@ To release, see [Releasing](README.md#releasing) in the README.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-13
+
 The first release. Compared with the initial version of the scripts:
 
 ### Added
 - `generate` command that fingerprints a folder of songs (replaces the
-  `fpcalc-gen` script), in parallel, for mp3, flac,
-  ogg, opus, m4a, aac, wav, wma, aiff and the audio of mp4/webm/mka files.
+  `fpcalc-gen` script), in parallel, for mp3, flac, ogg, opus, m4a, aac, wav,
+  wma, aiff and the audio of mp4/webm/mka files.
 - Songs are found even when they're cut in or out, partly talked over, or
   already playing when the file starts, and every play has an end time.
 - Whole songs are fingerprinted instead of only their first 500 s, so later
