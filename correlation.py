@@ -131,7 +131,7 @@ def max_index(listx):
             max_index = i
     return max_index
   
-def get_max_corr(corr, threshold=0.5):
+def get_max_corr(corr, span, step):
     max_corr_index = max_index(corr)
     max_corr_offset = -span + max_corr_index * step
     return max_corr_index, max_corr_offset
@@ -171,9 +171,11 @@ def correlate(source_file, fingerprints_dir):
     fingerprints = get_fingerprints(fingerprints_dir)
     duration = get_audio_duration(source_file) # In seconds
     window = sample_time
-    step = 10
+    # seconds to advance the window between fingerprints (not to be confused
+    # with the module-level cross-correlation `step`)
+    window_step = 10
     found_songs = []
-    for offset in range(0, duration - window + 1, step):
+    for offset in range(0, duration - window + 1, window_step):
         #if offset >= 960: # 16 minutes
         #    break
         print(f"Fingerprinting {source_file} at offset {offset}s")
@@ -194,7 +196,7 @@ def correlate(source_file, fingerprints_dir):
             offsets = list(numpy.arange(-span_to_use, span_to_use + 1, step))
             corr_scores = list(zip(corr, offsets))
             if is_match(corr_scores, threshold=0.60, min_consistent_offsets=1, max_offset_deviation=5):
-                max_corr_index, max_corr_offset = get_max_corr(corr)
+                max_corr_index, max_corr_offset = get_max_corr(corr, span_to_use, step)
                 print(f"Match found between {source_file} (offset {offset}s) and {short_clip_fp_path}")
                 print(f"Correlation: {corr[max_corr_index] * 100.0:.2f}% at offset {max_corr_offset}")
                 found_songs.append((short_clip_fp_path.replace(f"{fingerprints_dir}/", '').replace('.fpcalc', ''), corr[max_corr_index] * 100.0, offset))
