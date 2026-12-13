@@ -1,46 +1,53 @@
 #!/usr/bin/python3
 # main.py
 import argparse
-import datetime
 
-from correlation import correlate
+from correlation import correlate, get_audio_duration
+
+SECONDS_PER_DAY = 24 * 60 * 60
 
 def initialize():
     parser = argparse.ArgumentParser()
     parser.add_argument("-sf", "--search-file", help="file to search through for songs")
     parser.add_argument("-fp", "--fingerprints", default="fingerprints", help="fingerprints directory")
-    args = parser.parse_args()
-    return (args.search_file or "input.mp4"), args.fingerprints
+    parser.add_argument("-s", "--seconds", action="store_true", help="include seconds in timestamps (H:mm:ss instead of H:mm)")
+    return parser.parse_args()
 
-def get_days_hours_minutes_seconds_from_timedelta(td):
-    return td.days, td.seconds // 3600, (td.seconds // 60) % 60, td.seconds % 60
+def format_timestamp(total_seconds, show_days=False, show_seconds=False):
+    """
+    Format an offset in seconds as H:mm (or D:HH:mm when show_days is set),
+    optionally followed by :ss.
+    """
+    total_seconds = int(total_seconds)
+    days, rest = divmod(total_seconds, SECONDS_PER_DAY)
+    hours, rest = divmod(rest, 3600)
+    minutes, seconds = divmod(rest, 60)
+    if show_days:
+        timestamp = f"{days}:{hours:02}:{minutes:02}"
+    else:
+        timestamp = f"{days * 24 + hours}:{minutes:02}"
+    if show_seconds:
+        timestamp += f":{seconds:02}"
+    return timestamp
 
-def make_songlist(found_songs):
-    songlist = ""
+def make_songlist(found_songs, duration=0, show_seconds=False):
+    """
+    Build the song list from (song_name, correlation, offset) tuples.
+    Days are only shown when the searched file is longer than 24 hours.
+    """
+    show_days = duration > SECONDS_PER_DAY
+    lines = []
     last_song = None
-    for found_song in found_songs:
-        song_name, correlation, offset = found_song
+    for song_name, _correlation, offset in found_songs:
         song_name = song_name.replace('.mp3', '')
-        if last_song == song_name:
-            last_song = song_name
+        if song_name == last_song:
             continue
-        delta = datetime.timedelta(seconds=offset)
-        days, hours, minutes, seconds = get_days_hours_minutes_seconds_from_timedelta(delta)
-        time = str(seconds).zfill(2)
-        if minutes > 0:
-            time = f"{str(minutes).zfill(2)}:" + time
-        if hours > 0:
-            time = f"{str(hours).zfill(2)}:" + time
-        if days > 0:
-            time = f"{str(days).zfill(2)}:" + time
-        if songlist == "":
-            songlist = f"{time} - {song_name}"
-        else:
-            songlist += f"\n{time} - {song_name}"
+        lines.append(f"{format_timestamp(offset, show_days, show_seconds)} - {song_name}")
         last_song = song_name
-    return songlist
+    return "\n".join(lines)
 
 if __name__ == "__main__":
-    search_file, fingerprints = initialize()
-    found_songs = correlate(search_file, fingerprints)
-    print(make_songlist(found_songs))
+    args = initialize()
+    search_file = args.search_file or "input.mp4"
+    found_songs = correlate(search_file, args.fingerprints)
+    print(make_songlist(found_songs, get_audio_duration(search_file), args.seconds))
