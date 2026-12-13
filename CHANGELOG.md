@@ -18,12 +18,9 @@ The first release. Compared with the initial version of the scripts:
   already playing when the file starts, and every play has an end time.
 - Whole songs are fingerprinted instead of only their first 500 s, so later
   parts of long songs are recognised too (`generate --length` keeps a limit).
-<<<<<<< HEAD
 - `generate` re-creates fingerprints of changed songs and of fingerprints
   that only cover part of a song, reports fingerprints whose song is gone,
   and deletes them with `--prune`.
-=======
->>>>>>> origin/main
 - Output formats: `--format json`, `csv` and `chapters` (YouTube chapters
   with `--intro-title` and `--gap-title`), and `--no-folders`.
 - `--seconds` for `H:mm:ss` timestamps; days are added for files longer than

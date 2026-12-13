@@ -122,12 +122,8 @@ the command exits with status 1.
 | `-i`, `--songs` | `songs` | Folder with the songs |
 | `-o`, `--fingerprints` | `fingerprints` | Where to write the fingerprints |
 | `-j`, `--jobs` | number of CPUs | Songs to fingerprint in parallel |
-<<<<<<< HEAD
 | `-f`, `--force` | off | Re-create all fingerprints, even up-to-date ones |
 | `--prune` | off | Delete fingerprints whose song no longer exists |
-=======
-| `-f`, `--force` | off | Also re-create fingerprints that already exist |
->>>>>>> origin/main
 | `-l`, `--length` | `0` | Only fingerprint the first this many seconds of each song (`0`: the whole song) |
 
 (This replaces the old `fpcalc-gen` script. That one only fingerprinted the
@@ -241,19 +237,12 @@ These constants live in `correlation.py`:
 
 ## Limitations
 
-<<<<<<< HEAD
 - Fingerprints made by `fpcalc-gen` only cover the first 500 s of each song.
   They still work, but later parts of longer songs aren't recognised until
   `generate` re-creates them (it does so automatically).
 - `generate` notices changed songs by their modification time. A song
   replaced by a different file with the same modification time isn't
   noticed; use `generate --force` then.
-=======
-- Fingerprints made before whole songs were fingerprinted (by `fpcalc-gen`
-  or older versions) only cover the first 500 s of each song. They still
-  work, but later parts of longer songs aren't recognised. Re-create them
-  with `generate --force`.
->>>>>>> origin/main
 - Songs that are very quiet, heavily talked over, pitched or sped up may not
   be detected.
 - Very short songs (under `--min-duration`) must be heard almost completely
