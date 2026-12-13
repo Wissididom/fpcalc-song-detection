@@ -41,6 +41,13 @@ cd fpcalc-song-detection
 The archive also contains `fpcalc-gen`. You still need `fpcalc` and `ffmpeg`
 installed.
 
+Each nightly archive has a signed build provenance attestation. To check that
+an archive was built by this repository's CI:
+
+```sh
+gh attestation verify fpcalc-song-detection-linux-x86_64.tar.gz --repo Wissididom/fpcalc-song-detection
+```
+
 ### From source
 
 ```sh
@@ -133,12 +140,14 @@ or miss songs that are talked over (lower it). These constants live in
 ```sh
 pip install -r requirements-dev.txt
 ruff check .
+zizmor .
 python -m pytest
 ```
 
 The end-to-end test (`tests/test_end_to_end.py`) generates songs and a mix,
 then runs `fpcalc-gen` and `main.py` on them. It's skipped if `fpcalc` or
-`ffmpeg` is missing. CI runs lint and tests on every push and pull request.
+`ffmpeg` is missing. CI runs lint (ruff for Python, [zizmor](https://docs.zizmor.sh) for the
+GitHub Actions workflows) and tests on every push and pull request.
 The nightly release is only published when they pass.
 
 ## Credits
