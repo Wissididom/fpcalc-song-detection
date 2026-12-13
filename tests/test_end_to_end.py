@@ -82,6 +82,11 @@ def test_finds_songs_at_their_positions(tmp_path):
     # progress goes to stderr, not into the song list
     assert "Calculating fingerprint" in result.stderr
 
+    # the index lookup must not change the result
+    assert run_cli(tmp_path, "search", "-sf", "vod.wav", "--seconds", "--exhaustive").stdout == result.stdout
+    # "Not Played" is ruled out by the index instead of being compared in full
+    assert "Compared 3 song(s) in full" in result.stderr
+
     # JSON has end times too: A and B play completely (60 s), C until the file ends
     data = json.loads(run_cli(tmp_path, "search", "-sf", "vod.wav", "-F", "json").stdout)
     ends = {song["song"]: song["end"] for song in data["songs"]}

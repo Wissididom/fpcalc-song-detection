@@ -4,6 +4,7 @@ import numpy
 import pytest
 
 from fpcalc_song_detection.correlation import (
+    SourceIndex,
     find_matches,
     find_plays,
     get_fingerprint,
@@ -184,3 +185,41 @@ def test_find_plays_repeated_song_and_chorus():
 def test_find_plays_unrelated_song():
     source = random_fingerprint(2000, seed=26)
     assert plays_of(source, random_fingerprint(300, seed=27)) == []
+
+
+# --- index -----------------------------------------------------------------
+
+
+def test_index_votes_for_a_played_song():
+    source = random_fingerprint(5000, seed=30)
+    song = source[1000:1300].copy()
+    song[::3] ^= 1  # a third of the items differ by a bit, as in real recordings
+    assert SourceIndex(source).votes(song) == 200
+
+
+def test_index_votes_for_a_partly_played_song():
+    song = random_fingerprint(300, seed=31)
+    source = random_fingerprint(5000, seed=32)
+    source[4950:] = song[:50]  # only the start, at the very end of the file
+    assert SourceIndex(source).votes(song) == 50
+
+
+def test_index_tolerates_an_alignment_off_by_one():
+    source = random_fingerprint(5000, seed=33)
+    song = source[1000:1100].copy()
+    song[50:] = source[1051:1101]  # the second half is one item later
+    assert SourceIndex(source).votes(song) == 100
+
+
+def test_index_no_votes_for_an_unrelated_song():
+    assert SourceIndex(random_fingerprint(5000, seed=34)).votes(random_fingerprint(300, seed=35)) == 0
+
+
+def test_index_ignores_values_that_are_common_in_the_source():
+    source = numpy.zeros(5000, dtype=numpy.uint32)  # e.g. silence
+    assert SourceIndex(source).votes(numpy.zeros(300, dtype=numpy.uint32)) == 0
+
+
+def test_index_empty_inputs():
+    assert SourceIndex(numpy.zeros(0, dtype=numpy.uint32)).votes(random_fingerprint(10, seed=36)) == 0
+    assert SourceIndex(random_fingerprint(10, seed=37)).votes(numpy.zeros(0, dtype=numpy.uint32)) == 0

@@ -34,6 +34,14 @@ edge_correction_time = 1.0
 # fingerprints end about this many seconds before the audio does (the last
 # items need audio after them)
 fingerprint_tail_time = 2.5
+# Index: only songs with at least this many fingerprint items exactly equal
+# to the searched file's at one alignment are compared in full. Real plays
+# have hundreds; a song that gets through by chance is only compared and
+# then rejected, so this can be low.
+min_index_votes = 10
+# values that occur more often than this in the searched file (silence and
+# the like) are ignored by the index
+max_index_key_occurrences = 20
 # audio files the generate command fingerprints; their extension is
 # dropped from song names
 audio_extensions = ('.mp3', '.flac', '.ogg', '.opus', '.m4a', '.aac', '.wav', '.wma', '.mp4', '.webm', '.mka', '.aiff', '.aif')
@@ -276,13 +284,53 @@ def find_plays(source, song, threshold, min_items, segment_items, window, correc
     return sorted((first, end, score) for _, score, first, end, _ in plays)
 
 
-def correlate(source_file, fingerprints_dir, threshold=default_threshold, min_duration=default_min_duration):
+class SourceIndex:
+    """
+    Finds songs that may play in a source fingerprint, much faster than
+    comparing them at every position.
+
+    In a real play, a good part of the song's fingerprint items (13-33 % in
+    tests) are exactly equal to the source's, all at the same alignment.
+    votes() counts, for the best alignment, how many items are equal.
+    """
+
+    def __init__(self, source):
+        self.order = numpy.argsort(source, kind='stable')
+        self.keys, self.starts, self.counts = numpy.unique(source[self.order], return_index=True, return_counts=True)
+
+    def votes(self, song):
+        """Equal items at the best alignment of `song` (±1 item)."""
+        if len(self.keys) == 0 or len(song) == 0:
+            return 0
+        found = numpy.minimum(numpy.searchsorted(self.keys, song), len(self.keys) - 1)
+        hit = (self.keys[found] == song) & (self.counts[found] <= max_index_key_occurrences)
+        song_positions = numpy.flatnonzero(hit)
+        if len(song_positions) == 0:
+            return 0
+        keys = found[song_positions]
+        counts = self.counts[keys]
+        # every source position holding each equal value
+        within = numpy.arange(counts.sum()) - numpy.repeat(numpy.cumsum(counts) - counts, counts)
+        source_positions = self.order[numpy.repeat(self.starts[keys], counts) + within]
+        # implied song start, shifted so it isn't negative
+        alignments = source_positions - numpy.repeat(song_positions, counts) + len(song)
+        votes = numpy.bincount(alignments)
+        votes[1:] += votes[:-1].copy()  # tolerate an alignment off by one item
+        return int(votes.max())
+
+
+def correlate(source_file, fingerprints_dir, threshold=default_threshold, min_duration=default_min_duration, exhaustive=False):
     """
     Find where the songs in `fingerprints_dir` play in `source_file`.
+
+    Unless `exhaustive` is set, only songs the SourceIndex finds are compared
+    in full.
 
     Returns a list of Match objects sorted by start time.
     """
     source_fingerprint = calculate_fingerprint(source_file)
+    index = None if exhaustive else SourceIndex(source_fingerprint)
+    compared = 0
     sample_items = int(sample_time / item_duration)
     segment_items = int(segment_time / item_duration)
     window = int(edge_window_time / item_duration)
@@ -297,9 +345,15 @@ def correlate(source_file, fingerprints_dir, threshold=default_threshold, min_du
             continue
         if len(song) == 0:
             continue
+        name = song_name(fingerprint_file, fingerprints_dir)
+        if index is not None:
+            votes = index.votes(song)
+            if votes < min_index_votes:
+                log.debug("%s: skipped by the index (%d votes)", name, votes)
+                continue
+        compared += 1
         # songs shorter than min_duration must be heard almost completely
         min_items = min(int(min_duration / item_duration), int(len(song) * 0.8))
-        name = song_name(fingerprint_file, fingerprints_dir)
         plays = find_plays(source_fingerprint, song, threshold, min_items, segment_items, window, correction,
                            tail=tail, song_complete=len(song) < sample_items)
         log.debug("%s: %d play(s)", name, len(plays))
@@ -307,5 +361,6 @@ def correlate(source_file, fingerprints_dir, threshold=default_threshold, min_du
             match = Match(name, first * item_duration, end * item_duration, score * 100.0)
             log.info("Match found: %s from %.1fs to %.1fs (%.2f%%)", name, match.start, match.end, match.score)
             found_songs.append(match)
+    log.info("Compared %d song(s) in full%s", compared, "" if index is None else " (the others were ruled out by the index)")
     found_songs.sort(key=lambda match: (match.start, match.song))
     return found_songs
