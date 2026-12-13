@@ -5,6 +5,7 @@ sample_size=500
 
 process_file() {
   local file="$1"
+  [[ -z "$file" ]] && return  # empty input (e.g. no songs found)
   local rel_path="${file#$input_dir/}"
   local output_file="$output_dir/$rel_path.fpcalc"
   if [[ -f "$output_file" ]]; then
@@ -26,7 +27,7 @@ if command -v xargs >/dev/null; then
   echo "$file_list" | xargs -d '\n' -n 1 -P "$(nproc)" bash -c 'process_file "$0"'
 else
   echo "⚠️ xargs not found — running serially"
-  echo "file_list" | while read -r file; do
+  echo "$file_list" | while read -r file; do
     process_file "$file"
   done
 fi
