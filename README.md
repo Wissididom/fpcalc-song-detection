@@ -80,12 +80,11 @@ fingerprint, so you can re-run it after adding songs.
 | `-sf`, `--search-file` | *(required)* | Video or audio file to search (anything ffmpeg can read) |
 | `-fp`, `--fingerprints` | `fingerprints` | Directory with the `.fpcalc` files from step 1 |
 | `-s`, `--seconds` | off | Include seconds in timestamps (`H:mm:ss`) |
-| `-t`, `--threshold` | `60` | Minimum similarity in percent for a song to count as found. Raise it if you get false positives. |
+| `-t`, `--threshold` | `75` | Minimum similarity in percent for a song to count as found. Raise it if you get false positives. |
 
 The program prints progress while it runs, then the song list at the end. Each
 line is `timestamp - song`, where the song is its path inside `fingerprints/`
-without the extension. When several matches in a row are the same song, only
-the first one is listed.
+without the extension. A song that plays more than once is listed every time.
 
 Timestamps are `H:mm` (e.g. `1:02`), or `H:mm:ss` with `--seconds`. If the
 searched file is longer than 24 hours, a day field is added in front:
@@ -93,34 +92,37 @@ searched file is longer than 24 hours, a day field is added in front:
 
 ## How it works
 
-1. The input is scanned in overlapping windows: 500 s long, advancing 10 s at a
-   time. For each window, ffmpeg decodes the audio and `fpcalc -raw` turns it
-   into a fingerprint (about 8 integers per second of audio).
-2. Each song fingerprint is compared with the window's fingerprint at
-   shifts of ±150 points (about ±19 s). The similarity is the share of
-   matching bits.
-3. If the best similarity is at least 60 %, the song is reported at that
-   window's start time.
+1. `fpcalc -raw` fingerprints the whole searched file once. A fingerprint is a
+   list of 32-bit numbers, one for about every 0.124 s of audio.
+2. Each song's fingerprint (its first 500 s at most) is compared with the
+   searched file's fingerprint at **every** position. The score at a
+   position is the share of matching bits. Unrelated audio scores around
+   50 %, and a song that really starts there usually scores above 90 %.
+3. Every position that scores at least the threshold (75 % by default) is a
+   candidate. Of candidates closer together than the song's length, only the
+   best one counts, so a song that plays twice is found twice.
+4. Near the end of the file a song is compared with what's left, as long as
+   at least 30 s overlap, so songs that play at the very end are found too.
 
-That makes the timestamps approximate: they land on 10 s steps and can be off
-by up to the shift range above.
+Timestamps are where the song's fingerprint lines up best, accurate to a
+fraction of a second.
 
 ## Tuning
 
-Adjust these in `correlation.py`:
+Use `--threshold` on the command line if you get false positives (raise it)
+or miss songs that are talked over (lower it). These constants live in
+`correlation.py`:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `sample_time` | `500` | Window length in seconds. Keep it in step with `sample_size` in `fpcalc-gen`. |
-| `span` | `150` | Maximum shift, in fingerprint points, tried when aligning a song with a window |
-| `step` | `1` | Shift increment for that alignment |
-| `min_overlap` | `20` | Minimum number of overlapping points for a comparison to count |
-| `window_step` (in `correlate`) | `10` | Seconds between windows. Lower is more precise, but slower. |
+| `sample_time` | `500` | Seconds from the start of each song that are compared. Keep it in step with `sample_size` in `fpcalc-gen`. |
+| `min_overlap_time` | `30` | Minimum seconds of a song that must lie within the searched file |
+| `default_threshold` | `0.75` | Default for `--threshold` |
 
 ## Limitations
 
-- Every window is decoded and fingerprinted separately, so long inputs take a
-  while.
+- Songs are matched from their beginning. A song that's cut in or has a
+  different intro scores lower and may be missed.
 - `fpcalc-gen` only picks up `.mp3` files.
 - Songs that are very quiet, heavily talked over, pitched or sped up may not
   be detected.
