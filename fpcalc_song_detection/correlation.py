@@ -1,6 +1,4 @@
-#!/usr/bin/python3
-
-# correlation.py
+"""Fingerprinting and matching of songs against a long recording."""
 import logging
 import os
 import subprocess

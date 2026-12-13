@@ -1,5 +1,5 @@
 """
-Runs fpcalc-gen and main.py on generated audio. Needs fpcalc and ffmpeg.
+Runs fpcalc-gen and the CLI on generated audio. Needs fpcalc and ffmpeg.
 """
 import os
 import shutil
@@ -64,8 +64,9 @@ def test_finds_songs_at_their_positions(tmp_path):
 
     subprocess.run([os.path.join(ROOT, "fpcalc-gen")], cwd=tmp_path, check=True, capture_output=True)
     result = subprocess.run(
-        [sys.executable, os.path.join(ROOT, "main.py"), "-sf", "vod.wav", "--seconds"],
+        [sys.executable, "-m", "fpcalc_song_detection", "-sf", "vod.wav", "--seconds"],
         cwd=tmp_path, check=True, capture_output=True, text=True,
+        env={**os.environ, "PYTHONPATH": ROOT},
     )
 
     lines = result.stdout.splitlines()

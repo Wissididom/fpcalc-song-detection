@@ -1,6 +1,6 @@
 import pytest
 
-from main import format_timestamp, make_songlist
+from fpcalc_song_detection.cli import format_timestamp, make_songlist
 
 
 @pytest.mark.parametrize(

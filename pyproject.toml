@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fpcalc-song-detection"
+dynamic = ["version"]
+description = "List the songs that play in a long video or audio file, using Chromaprint fingerprints"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+# numpy >= 2.0 for numpy.bitwise_count; exact versions for CI and the
+# release build are pinned in requirements.txt
+dependencies = ["numpy>=2.0"]
+
+[project.scripts]
+fpcalc-song-detection = "fpcalc_song_detection.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Wissididom/fpcalc-song-detection"
+
+[tool.setuptools]
+packages = ["fpcalc_song_detection"]
+
+[tool.setuptools.dynamic]
+version = { attr = "fpcalc_song_detection.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 140
+extend-exclude = ["venv"]
+
+[tool.ruff.lint]
+# pyflakes, pycodestyle errors, import sorting, bugbear, pyupgrade
+select = ["F", "E", "W", "I", "B", "UP"]
