@@ -2,6 +2,7 @@
 import logging
 import os
 import subprocess
+from dataclasses import dataclass
 
 import numpy
 
@@ -13,11 +14,26 @@ item_duration = 4096 / 3 / 11025
 # at most this many seconds from the start of each song are compared
 # (fpcalc-gen stores the first 500 seconds of every song)
 sample_time = 500
-# a song that runs past the end of the searched file must still overlap
-# it by at least this many seconds to be considered
-min_overlap_time = 30
-# default minimum correlation (0..1) for a song to count as found
+# songs are matched in segments of this many seconds, so a song that is
+# cut in, cut short or partly talked over is still found
+segment_time = 20
+# default minimum correlation (0..1) for a segment to count as matching
 default_threshold = 0.75
+# default minimum number of seconds of a song that must match for it to
+# count as played (filters out short previews and chance matches)
+default_min_duration = 40
+# segments of one play must agree on the song's start to within this many
+# fingerprint items
+alignment_tolerance = 2
+# the start and end of a play are refined with a rolling average over this
+# many seconds
+edge_window_time = 3
+# each fingerprint item describes about 2 s of audio, so a song's audio
+# starts or stops about this many seconds after the edge seen in the items
+edge_correction_time = 1.0
+# fingerprints end about this many seconds before the audio does (the last
+# items need audio after them)
+fingerprint_tail_time = 2.5
 # audio files the generate command fingerprints; their extension is
 # dropped from song names
 audio_extensions = ('.mp3', '.flac', '.ogg', '.opus', '.m4a', '.aac', '.wav', '.wma', '.mp4', '.webm', '.mka', '.aiff', '.aif')
@@ -113,32 +129,183 @@ def find_matches(scores, threshold, min_distance):
             peaks.append(position)
     return sorted(peaks)
 
-def correlate(source_file, fingerprints_dir, threshold=default_threshold):
-    """
-    Find where the songs in `fingerprints_dir` start in `source_file`.
+@dataclass
+class Match:
+    """A song heard in the searched file, with times in seconds."""
+    song: str
+    start: float
+    end: float
+    # mean correlation of the matching segments, in percent
+    score: float
 
-    Returns a list of (song_name, correlation_percent, offset_seconds)
-    tuples sorted by offset.
+
+def split_segments(song, segment_items):
+    """
+    Split a song fingerprint into (offset, segment) pairs of `segment_items`
+    items. A shorter remainder at the end is kept if it is at least half a
+    segment long.
+    """
+    segments = []
+    for offset in range(0, len(song), segment_items):
+        segment = song[offset:offset + segment_items]
+        if len(segment) >= segment_items / 2 or offset == 0:
+            segments.append((offset, segment))
+    return segments
+
+
+def refine_edges(source, song, song_start, first_segment, last_segment, threshold, window, correction=0):
+    """
+    Find where a play is heard: its first and one-past-last source position.
+
+    `first_segment` and `last_segment` are the (start, end) source positions
+    of the first and last matching segment, with the song aligned to start
+    at `song_start`. From the best-matching window inside each of them, the
+    play is followed outwards as long as the mean similarity over `window`
+    items stays >= `threshold`. The edge lies in the middle of the last such
+    window, plus `correction` items, unless the searched file (or the song)
+    ends before.
+
+    This finds where a song is cut in or out, or where the searched file
+    starts or ends, more precisely than whole segments, and it also shrinks
+    segments that only partly contain the song.
+    """
+    low = max(0, song_start)  # first source position the song can cover
+    high = min(len(source), song_start + len(song))  # one past the last
+    if high - low < window:
+        return first_segment[0], last_segment[1]
+    matching = 32 - numpy.bitwise_count(source[low:high] ^ song[low - song_start:high - song_start])
+    # mean similarity of the window that starts at each position
+    means = numpy.convolve(matching, numpy.ones(window), mode='valid') / (32.0 * window)
+    good = means >= threshold
+    last = len(good) - 1
+
+    def best_in(segment):
+        a = min(max(segment[0] - low, 0), last)
+        b = min(max(segment[1] - low - window + 1, a + 1), last + 1)
+        return a + int(numpy.argmax(means[a:b]))
+
+    i = best_in(first_segment)
+    while i > 0 and good[i - 1]:
+        i -= 1
+    j = best_in(last_segment)
+    while j < last and good[j + 1]:
+        j += 1
+    heard_from = low if i == 0 and good[0] else min(low + i + window // 2 + correction, high)
+    heard_to = high if j == last and good[last] else min(low + j + window // 2 + correction, high)
+    return heard_from, max(heard_to, heard_from)
+
+
+def find_plays(source, song, threshold, min_items, segment_items, window, correction=0, tail=0, song_complete=True):
+    """
+    Find where `song` plays in `source`, also partially.
+
+    Every segment of the song is matched on its own. A hit of the segment at
+    song offset o at source position p means the song would have started at
+    p - o. Hits that agree on that start (within `alignment_tolerance`)
+    belong to the same play. If the play includes the song's first (last)
+    segment, it starts (ends) where the aligned song does, even if a quiet
+    intro (outro) matches poorly. Otherwise the song is cut in (out), and
+    refine_edges() finds where. A play that ends with the song (if
+    `song_complete`, i.e. the fingerprint covers the whole song) or with the
+    searched file gets `tail` items added, for the audio after the last
+    fingerprint item. A play must be heard for at least `min_items` (with
+    `correction` items of slack, as the edges are only that accurate). Of plays
+    less than a song length apart, only the one with the
+    most (then best) matching segments is kept, because the same song can't
+    start again while it is still playing; this also drops song previews
+    shortly before the real play.
+
+    Returns (first_position, end_position, mean_score) tuples sorted by
+    position, in fingerprint items.
+    """
+    segments = split_segments(song, segment_items)
+    hits = []  # (implied song start, segment offset, segment length, score)
+    for offset, segment in segments:
+        scores = similarity_curve(source, segment, min_overlap=len(segment))
+        # peaks at least half a segment apart, so repeated parts such as a
+        # chorus can match at more than one place
+        for position in find_matches(scores, threshold, min_distance=max(len(segment) // 2, 1)):
+            hits.append((position - offset, offset, len(segment), scores[position]))
+
+    # group hits that imply the same song start
+    hits.sort()
+    groups, group = [], []
+    for hit in hits:
+        if group and hit[0] - group[-1][0] > alignment_tolerance:
+            groups.append(group)
+            group = []
+        group.append(hit)
+    if group:
+        groups.append(group)
+
+    candidates = []
+    for group in groups:
+        best = {}  # best score per segment
+        for start, offset, length, score in group:
+            if offset not in best or score > best[offset][2]:
+                best[offset] = (start, length, score)
+        first, last = min(best), max(best)
+        song_start = group[0][0]
+        first_at = best[first][0] + first  # where the first matching segment is heard
+        last_at = best[last][0] + last
+        heard_from, heard_to = refine_edges(
+            source, song, song_start,
+            (first_at, first_at + best[first][1]), (last_at, last_at + best[last][1]),
+            threshold, window, correction,
+        )
+        if first == 0 and song_start >= 0:
+            heard_from = song_start
+        if last == segments[-1][0] and song_start + len(song) <= len(source):
+            heard_to = song_start + len(song)
+        if (heard_to == song_start + len(song) and song_complete) or heard_to == len(source):
+            heard_to += tail
+        if heard_to - heard_from < min_items - correction:
+            continue
+        candidates.append((
+            len(best),
+            float(numpy.mean([score for _, _, score in best.values()])),
+            heard_from,
+            heard_to,
+            song_start,
+        ))
+
+    plays = []
+    for count, score, first, end, start in sorted(candidates, key=lambda c: (-c[0], -c[1])):
+        if all(abs(start - other_start) >= len(song) for *_, other_start in plays):
+            plays.append((count, score, first, end, start))
+    return sorted((first, end, score) for _, score, first, end, _ in plays)
+
+
+def correlate(source_file, fingerprints_dir, threshold=default_threshold, min_duration=default_min_duration):
+    """
+    Find where the songs in `fingerprints_dir` play in `source_file`.
+
+    Returns a list of Match objects sorted by start time.
     """
     source_fingerprint = calculate_fingerprint(source_file)
     sample_items = int(sample_time / item_duration)
-    min_overlap = int(min_overlap_time / item_duration)
+    segment_items = int(segment_time / item_duration)
+    window = int(edge_window_time / item_duration)
+    correction = round(edge_correction_time / item_duration)
+    tail = round(fingerprint_tail_time / item_duration)
     found_songs = []
-    for short_clip_fp_path in get_fingerprints(fingerprints_dir):
+    for fingerprint_file in get_fingerprints(fingerprints_dir):
         try:
-            short_fingerprint = get_fingerprint(short_clip_fp_path)[:sample_items]
+            song = get_fingerprint(fingerprint_file)[:sample_items]
         except ValueError as e:
             log.warning("Skipping fingerprint: %s", e)
             continue
-        if len(short_fingerprint) == 0:
+        if len(song) == 0:
             continue
-        scores = similarity_curve(source_fingerprint, short_fingerprint, min_overlap)
-        best = numpy.nanmax(scores) if not numpy.all(numpy.isnan(scores)) else 0
-        log.debug("Best correlation for %s: %.2f%%", short_clip_fp_path, best * 100.0)
-        # the same song cannot start again while it is still playing
-        for position in find_matches(scores, threshold, min_distance=len(short_fingerprint)):
-            offset = position * item_duration
-            log.info("Match found: %s at %.1fs (%.2f%%)", short_clip_fp_path, offset, scores[position] * 100.0)
-            found_songs.append((song_name(short_clip_fp_path, fingerprints_dir), scores[position] * 100.0, offset))
-    found_songs.sort(key=lambda song: song[2])
+        # songs shorter than min_duration must be heard almost completely
+        min_items = min(int(min_duration / item_duration), int(len(song) * 0.8))
+        name = song_name(fingerprint_file, fingerprints_dir)
+        plays = find_plays(source_fingerprint, song, threshold, min_items, segment_items, window, correction,
+                           tail=tail, song_complete=len(song) < sample_items)
+        log.debug("%s: %d play(s)", name, len(plays))
+        for first, end, score in plays:
+            match = Match(name, first * item_duration, end * item_duration, score * 100.0)
+            log.info("Match found: %s from %.1fs to %.1fs (%.2f%%)", name, match.start, match.end, match.score)
+            found_songs.append(match)
+    found_songs.sort(key=lambda match: (match.start, match.song))
     return found_songs

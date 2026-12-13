@@ -5,7 +5,7 @@ import os
 import sys
 
 from . import __version__
-from .correlation import correlate, default_threshold, get_audio_duration
+from .correlation import correlate, default_min_duration, default_threshold, get_audio_duration
 from .generate import generate
 
 SECONDS_PER_DAY = 24 * 60 * 60
@@ -34,7 +34,9 @@ def parse_args(argv=None):
     search.add_argument("-fp", "--fingerprints", default="fingerprints", help="fingerprints directory (default: %(default)s)")
     search.add_argument("-s", "--seconds", action="store_true", help="include seconds in timestamps (H:mm:ss instead of H:mm)")
     search.add_argument("-t", "--threshold", type=percentage, default=default_threshold * 100,
-                        help="minimum correlation in percent for a song to count as found (default: %(default).0f)")
+                        help="minimum correlation in percent for a part of a song to count as matching (default: %(default).0f)")
+    search.add_argument("-d", "--min-duration", type=positive_int, default=default_min_duration, metavar="SECONDS",
+                        help="minimum seconds of a song that must match for it to be listed (default: %(default)s)")
 
     generate = commands.add_parser("generate", parents=[logging_options], help="fingerprint a folder of songs",
                                    description="Fingerprint every audio file in a folder (and its subfolders).")
@@ -82,13 +84,13 @@ def format_timestamp(total_seconds, show_days=False, show_seconds=False):
 
 def make_songlist(found_songs, duration=0, show_seconds=False):
     """
-    Build the song list from (song_name, correlation, offset) tuples.
+    Build the song list from Match objects.
     Days are only shown when the searched file is longer than 24 hours.
     """
     show_days = duration > SECONDS_PER_DAY
     lines = []
-    for song_name, _correlation, offset in found_songs:
-        lines.append(f"{format_timestamp(offset, show_days, show_seconds)} - {song_name}")
+    for match in found_songs:
+        lines.append(f"{format_timestamp(round(match.start), show_days, show_seconds)} - {match.song}")
     return "\n".join(lines)
 
 def main(argv=None):
@@ -98,5 +100,5 @@ def main(argv=None):
     if args.command == "generate":
         _processed, _skipped, failed = generate(args.songs, args.fingerprints, jobs=args.jobs, force=args.force)
         sys.exit(1 if failed else 0)
-    found_songs = correlate(args.search_file, args.fingerprints, threshold=args.threshold / 100)
+    found_songs = correlate(args.search_file, args.fingerprints, threshold=args.threshold / 100, min_duration=args.min_duration)
     print(make_songlist(found_songs, get_audio_duration(args.search_file), args.seconds))

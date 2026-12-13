@@ -129,7 +129,8 @@ works too.
 | `-fp`, `--fingerprints` | `fingerprints` | Directory with the `.fpcalc` files from step 1 |
 | `-s`, `--seconds` | off | Include seconds in timestamps (`H:mm:ss`) |
 | `-v`, `--verbose` / `-q`, `--quiet` | | Log more (the best score of every song) or only warnings |
-| `-t`, `--threshold` | `75` | Minimum similarity in percent for a song to count as found. Raise it if you get false positives. |
+| `-t`, `--threshold` | `75` | Minimum similarity in percent for a part of a song to count as matching |
+| `-d`, `--min-duration` | `40` | Minimum seconds of a song that must be heard for it to be listed |
 
 The song list is printed to stdout, and progress messages to stderr, so you can
 save just the list with `> songs.txt`. Each line is `timestamp - song`, where the song is its path inside `fingerprints/`
@@ -143,37 +144,53 @@ searched file is longer than 24 hours, a day field is added in front:
 
 1. `fpcalc -raw` fingerprints the whole searched file once. A fingerprint is a
    list of 32-bit numbers, one for about every 0.124 s of audio.
-2. Each song's fingerprint (its first 500 s at most) is compared with the
-   searched file's fingerprint at **every** position. The score at a
-   position is the share of matching bits. Unrelated audio scores around
-   50 %, and a song that really starts there usually scores above 90 %.
-3. Every position that scores at least the threshold (75 % by default) is a
-   candidate. Of candidates closer together than the song's length, only the
-   best one counts, so a song that plays twice is found twice.
-4. Near the end of the file a song is compared with what's left, as long as
-   at least 30 s overlap, so songs that play at the very end are found too.
+2. Each song's fingerprint (its first 500 s at most) is split into 20 s
+   segments. Every segment is compared with the searched file's fingerprint
+   at **every** position. The score at a position is the share of matching
+   bits. Unrelated audio scores around 50 %, and the right part of a song
+   usually scores above 90 %.
+3. Every position where a segment scores at least the threshold (75 % by
+   default) says where the song would have started. Segments that agree on
+   the same start are one play. That way a song is found even if it's cut in
+   or out, partly talked over, or already playing when the file starts.
+4. If the song's first (last) segment matched, the play starts (ends) where
+   the song does. Otherwise the cut is found to about a second by following
+   the match outwards.
+5. A play must be heard for at least 40 s (`--min-duration`). Of plays of the
+   same song closer together than its length, only the one with the most
+   matching segments counts. This also drops short previews, like a song
+   selection menu playing part of a song shortly before it's played for real.
+   A song that plays twice is found twice.
 
-Timestamps are where the song's fingerprint lines up best, accurate to a
-fraction of a second.
+Timestamps are where a song is first heard, accurate to about a second.
 
 ## Tuning
 
-Use `--threshold` on the command line if you get false positives (raise it)
-or miss songs that are talked over (lower it). These constants live in
-`correlation.py`:
+On the command line:
+
+- `--threshold`: raise it if you get false positives, lower it if songs that
+  are talked over are missed.
+- `--min-duration`: raise it if previews or short excerpts are listed, lower
+  it if songs that are only played briefly are missed.
+
+These constants live in `correlation.py`:
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `sample_time` | `500` | Seconds from the start of each song that are compared. Also the length `generate` fingerprints. |
-| `min_overlap_time` | `30` | Minimum seconds of a song that must lie within the searched file |
+| `segment_time` | `20` | Length of the segments songs are matched in |
 | `default_threshold` | `0.75` | Default for `--threshold` |
+| `default_min_duration` | `40` | Default for `--min-duration` |
 
 ## Limitations
 
-- Songs are matched from their beginning. A song that's cut in or has a
-  different intro scores lower and may be missed.
+- Only the first 500 s of a song are fingerprinted, so a longer song's end
+  time is at most 500 s after its start, and later parts of it aren't
+  recognised on their own.
 - Songs that are very quiet, heavily talked over, pitched or sped up may not
   be detected.
+- Very short songs (under `--min-duration`) must be heard almost completely
+  (80 %).
 
 ## Development
 
