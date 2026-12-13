@@ -80,10 +80,11 @@ fingerprint, so you can re-run it after adding songs.
 | `-sf`, `--search-file` | *(required)* | Video or audio file to search (anything ffmpeg can read) |
 | `-fp`, `--fingerprints` | `fingerprints` | Directory with the `.fpcalc` files from step 1 |
 | `-s`, `--seconds` | off | Include seconds in timestamps (`H:mm:ss`) |
+| `-v`, `--verbose` / `-q`, `--quiet` | | Log more (the best score of every song) or only warnings |
 | `-t`, `--threshold` | `75` | Minimum similarity in percent for a song to count as found. Raise it if you get false positives. |
 
-The program prints progress while it runs, then the song list at the end. Each
-line is `timestamp - song`, where the song is its path inside `fingerprints/`
+The song list is printed to stdout, and progress messages to stderr, so you can
+save just the list with `> songs.txt`. Each line is `timestamp - song`, where the song is its path inside `fingerprints/`
 without the extension. A song that plays more than once is listed every time.
 
 Timestamps are `H:mm` (e.g. `1:02`), or `H:mm:ss` with `--seconds`. If the

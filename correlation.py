@@ -1,10 +1,13 @@
 #!/usr/bin/python3
 
 # correlation.py
+import logging
 import os
 import subprocess
 
 import numpy
+
+log = logging.getLogger(__name__)
 
 # duration of one Chromaprint fingerprint item in seconds
 # (11025 Hz sample rate, 4096-sample frames with 2/3 overlap)
@@ -40,7 +43,7 @@ def calculate_fingerprint(filename):
     """
     Calculate the fingerprint of the whole of 'filename' with fpcalc.
     """
-    print(f"Calculating fingerprint of {filename}")
+    log.info("Calculating fingerprint of %s", filename)
     proc = subprocess.run(['fpcalc', '-raw', '-length', '0', filename], capture_output=True, text=True)
     if proc.returncode != 0:
         raise RuntimeError(f"fpcalc failed: {proc.stderr.strip()}")
@@ -120,17 +123,17 @@ def correlate(source_file, fingerprints_dir, threshold=default_threshold):
         try:
             short_fingerprint = get_fingerprint(short_clip_fp_path)[:sample_items]
         except ValueError as e:
-            print(f"Skipping fingerprint: {e}")
+            log.warning("Skipping fingerprint: %s", e)
             continue
         if len(short_fingerprint) == 0:
             continue
         scores = similarity_curve(source_fingerprint, short_fingerprint, min_overlap)
         best = numpy.nanmax(scores) if not numpy.all(numpy.isnan(scores)) else 0
-        print(f"Best correlation for {short_clip_fp_path}: {best * 100.0:.2f}%")
+        log.debug("Best correlation for %s: %.2f%%", short_clip_fp_path, best * 100.0)
         # the same song cannot start again while it is still playing
         for position in find_matches(scores, threshold, min_distance=len(short_fingerprint)):
             offset = position * item_duration
-            print(f"Match found: {short_clip_fp_path} at {offset:.1f}s ({scores[position] * 100.0:.2f}%)")
+            log.info("Match found: %s at %.1fs (%.2f%%)", short_clip_fp_path, offset, scores[position] * 100.0)
             found_songs.append((song_name(short_clip_fp_path, fingerprints_dir), scores[position] * 100.0, offset))
     found_songs.sort(key=lambda song: song[2])
     return found_songs
