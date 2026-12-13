@@ -5,11 +5,14 @@ import pytest
 
 from fpcalc_song_detection.correlation import (
     SourceIndex,
+    covers_whole_song,
     find_matches,
     find_plays,
     get_fingerprint,
     get_fingerprints,
+    item_duration,
     parse_fingerprint,
+    read_fingerprint_file,
     similarity_curve,
     song_name,
     split_segments,
@@ -223,3 +226,41 @@ def test_index_ignores_values_that_are_common_in_the_source():
 def test_index_empty_inputs():
     assert SourceIndex(numpy.zeros(0, dtype=numpy.uint32)).votes(random_fingerprint(10, seed=36)) == 0
     assert SourceIndex(random_fingerprint(10, seed=37)).votes(numpy.zeros(0, dtype=numpy.uint32)) == 0
+
+
+def test_find_plays_different_parts_of_a_long_song_at_different_times():
+    song = random_fingerprint(1000, seed=40)
+    source = random_fingerprint(3000, seed=41)
+    source[200:400] = song[700:900]  # a late part first
+    source[600:800] = song[300:500]  # an earlier part 200 items later
+    plays = plays_of(source, song)
+    # both are found (cut edges are accurate to a couple of items)
+    assert len(plays) == 2
+    for (first, end), (expected_first, expected_end) in zip(plays, [(200, 400), (600, 800)], strict=True):
+        assert abs(first - expected_first) <= 2 and abs(end - expected_end) <= 2
+
+
+# --- whole songs -------------------------------------------------------------
+
+
+def test_read_fingerprint_file(tmp_path):
+    path = tmp_path / "song.fpcalc"
+    path.write_text("DURATION=599\nFINGERPRINT=1,2,3\n")
+    fingerprint, duration = read_fingerprint_file(str(path))
+    assert fingerprint.tolist() == [1, 2, 3]
+    assert duration == 599
+
+
+def test_read_fingerprint_file_without_duration(tmp_path):
+    path = tmp_path / "song.fpcalc"
+    path.write_text("FINGERPRINT=1,2,3\n")
+    assert read_fingerprint_file(str(path))[1] is None
+
+
+def test_covers_whole_song():
+    items_per_100_s = round(100 / item_duration)
+    whole = numpy.zeros(items_per_100_s - 20, dtype=numpy.uint32)  # fingerprints stop ~2.5 s early
+    assert covers_whole_song(whole, 100)
+    assert covers_whole_song(whole, None)
+    # made with the old 500 s limit for a 599 s song
+    assert not covers_whole_song(numpy.zeros(round(500 / item_duration), dtype=numpy.uint32), 599)

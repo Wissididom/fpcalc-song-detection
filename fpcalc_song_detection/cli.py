@@ -56,6 +56,8 @@ def parse_args(argv=None):
     generate.add_argument("-j", "--jobs", type=positive_int, default=os.cpu_count(),
                           help="songs to fingerprint in parallel (default: number of CPUs, %(default)s)")
     generate.add_argument("-f", "--force", action="store_true", help="also re-create fingerprints that already exist")
+    generate.add_argument("-l", "--length", type=int, default=0, metavar="SECONDS",
+                          help="only fingerprint the first SECONDS of each song (default: 0, the whole song)")
 
     argv = sys.argv[1:] if argv is None else list(argv)
     # before subcommands existed, "fpcalc-song-detection -sf FILE" searched
@@ -81,7 +83,7 @@ def main(argv=None):
     # progress goes to stderr, so stdout holds only the song list
     logging.basicConfig(format="%(message)s", level=logging.DEBUG if args.verbose else logging.WARNING if args.quiet else logging.INFO)
     if args.command == "generate":
-        _processed, _skipped, failed = generate(args.songs, args.fingerprints, jobs=args.jobs, force=args.force)
+        _processed, _skipped, failed = generate(args.songs, args.fingerprints, jobs=args.jobs, force=args.force, length=args.length)
         sys.exit(1 if failed else 0)
     found_songs = correlate(
         args.search_file, args.fingerprints,

@@ -4,7 +4,7 @@ import os
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
-from .correlation import audio_extensions, parse_fingerprint, sample_time
+from .correlation import audio_extensions, parse_fingerprint
 
 log = logging.getLogger(__name__)
 
@@ -24,9 +24,10 @@ def fingerprint_path(song, songs_dir, fingerprints_dir):
     return os.path.join(fingerprints_dir, os.path.relpath(song, songs_dir) + '.fpcalc')
 
 
-def fingerprint_song(song, output, length=sample_time):
+def fingerprint_song(song, output, length=0):
     """
-    Fingerprint the first `length` seconds of `song` into `output`.
+    Fingerprint `song` into `output`: all of it, or only the first `length`
+    seconds if `length` isn't 0.
     The file is only written if fpcalc succeeded and produced a fingerprint.
     """
     proc = subprocess.run(['fpcalc', '-raw', '-length', str(length), song], capture_output=True, text=True)
@@ -42,7 +43,7 @@ def fingerprint_song(song, output, length=sample_time):
     os.replace(temporary, output)
 
 
-def generate(songs_dir, fingerprints_dir, jobs=None, force=False, length=sample_time):
+def generate(songs_dir, fingerprints_dir, jobs=None, force=False, length=0):
     """
     Fingerprint every song in `songs_dir` that has no fingerprint yet (or all
     of them with `force`). Returns (processed, skipped, failed) counts.

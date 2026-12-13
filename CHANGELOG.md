@@ -12,10 +12,12 @@ The first release. Compared with the initial version of the scripts:
 
 ### Added
 - `generate` command that fingerprints a folder of songs (replaces the
-  `fpcalc-gen` script and writes the same files), in parallel, for mp3, flac,
+  `fpcalc-gen` script), in parallel, for mp3, flac,
   ogg, opus, m4a, aac, wav, wma, aiff and the audio of mp4/webm/mka files.
 - Songs are found even when they're cut in or out, partly talked over, or
   already playing when the file starts, and every play has an end time.
+- Whole songs are fingerprinted instead of only their first 500 s, so later
+  parts of long songs are recognised too (`generate --length` keeps a limit).
 - Output formats: `--format json`, `csv` and `chapters` (YouTube chapters
   with `--intro-title` and `--gap-title`), and `--no-folders`.
 - `--seconds` for `H:mm:ss` timestamps; days are added for files longer than
