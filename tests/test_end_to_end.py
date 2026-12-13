@@ -1,5 +1,5 @@
 """
-Runs fpcalc-gen and the CLI on generated audio. Needs fpcalc and ffmpeg.
+Runs the generate and search commands on generated audio. Needs fpcalc and ffmpeg.
 """
 import os
 import shutil
@@ -41,6 +41,14 @@ def to_mp3(wav, mp3):
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(wav), str(mp3)], check=True)
 
 
+def run_cli(cwd, *args):
+    return subprocess.run(
+        [sys.executable, "-m", "fpcalc_song_detection", *args],
+        cwd=cwd, check=True, capture_output=True, text=True,
+        env={**os.environ, "PYTHONPATH": ROOT},
+    )
+
+
 def parse_timestamp(timestamp):
     hours, minutes, seconds = map(int, timestamp.split(":"))
     return hours * 3600 + minutes * 60 + seconds
@@ -62,12 +70,8 @@ def test_finds_songs_at_their_positions(tmp_path):
         mix[start * RATE : start * RATE + len(samples)] += samples
     write_wav(tmp_path / "vod.wav", mix)
 
-    subprocess.run([os.path.join(ROOT, "fpcalc-gen")], cwd=tmp_path, check=True, capture_output=True)
-    result = subprocess.run(
-        [sys.executable, "-m", "fpcalc_song_detection", "-sf", "vod.wav", "--seconds"],
-        cwd=tmp_path, check=True, capture_output=True, text=True,
-        env={**os.environ, "PYTHONPATH": ROOT},
-    )
+    run_cli(tmp_path, "generate")
+    result = run_cli(tmp_path, "search", "-sf", "vod.wav", "--seconds")
 
     lines = result.stdout.splitlines()
     found = [line.split(" - ", 1) for line in lines]
@@ -76,3 +80,25 @@ def test_finds_songs_at_their_positions(tmp_path):
         assert abs(parse_timestamp(timestamp) - played[name]) <= 1, lines
     # progress goes to stderr, not into the song list
     assert "Calculating fingerprint" in result.stderr
+
+
+def test_generate_skips_broken_files_and_reports_failure(tmp_path):
+    (tmp_path / "songs").mkdir()
+    write_wav(tmp_path / "songs" / "good.wav", make_song(1, 30))
+    (tmp_path / "songs" / "broken.mp3").write_bytes(b"not audio")
+    (tmp_path / "songs" / "notes.txt").write_text("not a song")
+
+    result = subprocess.run(
+        [sys.executable, "-m", "fpcalc_song_detection", "generate"],
+        cwd=tmp_path, capture_output=True, text=True, env={**os.environ, "PYTHONPATH": ROOT},
+    )
+
+    assert result.returncode == 1
+    assert sorted(p.name for p in (tmp_path / "fingerprints").iterdir()) == ["good.wav.fpcalc"]
+    assert "broken.mp3" in result.stderr
+    # a second run skips what already exists and retries the failure
+    again = subprocess.run(
+        [sys.executable, "-m", "fpcalc_song_detection", "generate"],
+        cwd=tmp_path, capture_output=True, text=True, env={**os.environ, "PYTHONPATH": ROOT},
+    )
+    assert "0 fingerprinted, 1 already existed, 1 failed" in again.stderr

@@ -18,6 +18,9 @@ sample_time = 500
 min_overlap_time = 30
 # default minimum correlation (0..1) for a song to count as found
 default_threshold = 0.75
+# audio files the generate command fingerprints; their extension is
+# dropped from song names
+audio_extensions = ('.mp3', '.flac', '.ogg', '.opus', '.m4a', '.aac', '.wav', '.wma', '.mp4', '.webm', '.mka', '.aiff', '.aif')
 
 def get_audio_duration(filename):
     out = subprocess.check_output(
@@ -53,20 +56,22 @@ def get_fingerprints(dirname):
     result = []
     for root, _dirs, files in os.walk(dirname):
         for file in files:
-            result.append(root + os.sep + file)
+            # ignore other files, e.g. .DS_Store on macOS
+            if file.endswith('.fpcalc'):
+                result.append(os.path.join(root, file))
     return sorted(result)
 
 def song_name(fingerprint_path, fingerprints_dir):
     """
-    Turn fingerprints/Artist/Song.mp3.fpcalc into Artist/Song.
+    Turn fingerprints/Artist/Song.mp3.fpcalc into Artist/Song
+    (with / as separator on every platform).
     """
-    name = os.path.relpath(fingerprint_path, fingerprints_dir)
-    if name.endswith('.fpcalc'):
-        name = name[:-len('.fpcalc')]
+    name = os.path.relpath(fingerprint_path, fingerprints_dir).replace(os.sep, '/')
+    name = name.removesuffix('.fpcalc')
     root, extension = os.path.splitext(name)
-    # strip the audio extension fpcalc-gen keeps (Song.mp3.fpcalc), but not
-    # arbitrary dotted text such as "Song feat. X"
-    if extension.lower() in ('.mp3', '.flac', '.ogg', '.opus', '.m4a', '.aac', '.wav', '.wma'):
+    # strip the audio extension the generate command keeps (Song.mp3.fpcalc),
+    # but not arbitrary dotted text such as "Song feat. X"
+    if extension.lower() in audio_extensions:
         name = root
     return name
 

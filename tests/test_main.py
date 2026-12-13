@@ -1,6 +1,6 @@
 import pytest
 
-from fpcalc_song_detection.cli import format_timestamp, make_songlist
+from fpcalc_song_detection.cli import format_timestamp, make_songlist, parse_args
 
 
 @pytest.mark.parametrize(
@@ -43,3 +43,27 @@ def test_make_songlist_adds_days_only_for_inputs_over_24_hours():
 
 def test_make_songlist_empty():
     assert make_songlist([], duration=100) == ""
+
+
+@pytest.mark.parametrize(
+    ("argv", "command"),
+    [
+        (["-sf", "vod.mp4"], "search"),
+        (["search", "-sf", "vod.mp4"], "search"),
+        (["generate"], "generate"),
+        (["generate", "-i", "music", "-o", "fp", "-j", "2", "-f"], "generate"),
+    ],
+)
+def test_parse_args_commands(argv, command):
+    assert parse_args(argv).command == command
+
+
+def test_parse_args_search_without_command_keeps_old_syntax():
+    args = parse_args(["-sf", "vod.mp4", "-fp", "fp", "-s", "-t", "80", "-q"])
+    assert (args.search_file, args.fingerprints, args.seconds, args.threshold, args.quiet) == ("vod.mp4", "fp", True, 80, True)
+
+
+def test_parse_args_generate_defaults():
+    args = parse_args(["generate"])
+    assert (args.songs, args.fingerprints, args.force) == ("songs", "fingerprints", False)
+    assert args.jobs >= 1
