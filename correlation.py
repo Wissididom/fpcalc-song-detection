@@ -42,7 +42,7 @@ def calculate_fingerprint(filename, offset=0, duration=sample_time):
     """
     print("Calculating fingerprint by fpcalc for %s at offset %d" % (filename, offset))
     audio_chunk_bytes = extract_audio_chunk_bytes(filename, offset, duration)
-    proc = subprocess.Popen(['fpcalc', '-raw', '-ts', '-'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=False)
+    proc = subprocess.Popen(['fpcalc', '-raw', '-length', str(duration), '-'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=False)
     stdout, stderr = proc.communicate(input=audio_chunk_bytes)
     if proc.returncode != 0:
         raise RuntimeError(f"fpcalc failed: {stderr.decode()}")
