@@ -1,7 +1,8 @@
 import pytest
 
-from fpcalc_song_detection.cli import format_timestamp, make_songlist, parse_args
+from fpcalc_song_detection.cli import parse_args
 from fpcalc_song_detection.correlation import Match
+from fpcalc_song_detection.output import format_timestamp, make_songlist
 
 
 @pytest.mark.parametrize(
@@ -77,3 +78,9 @@ def test_make_songlist_rounds_to_the_nearest_second():
 def test_parse_args_min_duration():
     assert parse_args(["-sf", "x"]).min_duration == 40
     assert parse_args(["-sf", "x", "-d", "25"]).min_duration == 25
+
+
+def test_parse_args_output_options():
+    args = parse_args(["-sf", "x", "-F", "chapters", "--no-folders", "--intro-title", "Start", "--gap-title", "Talk"])
+    assert (args.format, args.no_folders, args.intro_title, args.gap_title) == ("chapters", True, "Start", "Talk")
+    assert parse_args(["-sf", "x"]).format == "text"

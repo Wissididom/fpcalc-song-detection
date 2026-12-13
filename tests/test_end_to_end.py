@@ -1,6 +1,7 @@
 """
 Runs the generate and search commands on generated audio. Needs fpcalc and ffmpeg.
 """
+import json
 import os
 import shutil
 import subprocess
@@ -80,6 +81,13 @@ def test_finds_songs_at_their_positions(tmp_path):
         assert abs(parse_timestamp(timestamp) - played[name]) <= 1, lines
     # progress goes to stderr, not into the song list
     assert "Calculating fingerprint" in result.stderr
+
+    # JSON has end times too: A and B play completely (60 s), C until the file ends
+    data = json.loads(run_cli(tmp_path, "search", "-sf", "vod.wav", "-F", "json").stdout)
+    ends = {song["song"]: song["end"] for song in data["songs"]}
+    assert abs(ends["Artist/Song A"] - 80) <= 1.5
+    assert abs(ends["Artist/Song B"] - 170) <= 1.5
+    assert abs(ends["Song C"] - 300) <= 1.5
 
 
 def test_generate_skips_broken_files_and_reports_failure(tmp_path):

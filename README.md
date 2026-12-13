@@ -131,6 +131,10 @@ works too.
 | `-v`, `--verbose` / `-q`, `--quiet` | | Log more (the best score of every song) or only warnings |
 | `-t`, `--threshold` | `75` | Minimum similarity in percent for a part of a song to count as matching |
 | `-d`, `--min-duration` | `40` | Minimum seconds of a song that must be heard for it to be listed |
+| `-F`, `--format` | `text` | `text`, `json`, `csv` or `chapters` (see below) |
+| `--no-folders` | off | Show only song names, without their folders |
+| `--intro-title` | `Intro` | `chapters`: title of the chapter before the first song |
+| `--gap-title` | — | `chapters`: add a chapter with this title where there's no music for 10 s or more |
 
 The song list is printed to stdout, and progress messages to stderr, so you can
 save just the list with `> songs.txt`. Each line is `timestamp - song`, where the song is its path inside `fingerprints/`
@@ -139,6 +143,29 @@ without the extension. A song that plays more than once is listed every time.
 Timestamps are `H:mm` (e.g. `1:02`), or `H:mm:ss` with `--seconds`. If the
 searched file is longer than 24 hours, a day field is added in front:
 `D:HH:mm` (e.g. `1:03:15`), or `D:HH:mm:ss` with `--seconds`.
+
+#### Other formats
+
+- **`--format json`**: every play with `start`, `end` (in seconds) and
+  `score` (in percent), plus the settings used. Good for scripts.
+- **`--format csv`**: the same as a table (`start`, `end` as `H:mm:ss` and in
+  seconds, `score`, `song`), e.g. for a spreadsheet.
+- **`--format chapters`**: [YouTube chapters](https://support.google.com/youtube/answer/9884579)
+  to paste into a video description. They start with `0:00 Intro` (or the first
+  song if it starts within 10 s), and each chapter is at least 10 s long, as
+  YouTube requires. If two chapters would be closer, the earlier one takes the
+  later one's title. Use `--gap-title` to mark parts without music, and
+  `--no-folders` to leave folder names out of the titles:
+
+  ```sh
+  ./fpcalc-song-detection -sf vod.mp4 -q -F chapters --no-folders --gap-title "Talking"
+  ```
+  ```
+  0:00 Intro
+  8:21 Party In The USA by Miley Cyrus
+  11:47 Talking
+  16:41 The Boy Is Mine by Ariana Grande
+  ```
 
 ## How it works
 
@@ -209,7 +236,7 @@ The nightly release is only published when they pass.
 
 The code lives in the `fpcalc_song_detection` package (`cli.py` for the
 command line, `generate.py` for fingerprinting songs, `correlation.py` for
-matching). The project
+matching, `output.py` for the output formats). The project
 metadata and the ruff and pytest settings are in `pyproject.toml`. The
 version is `__version__` in `fpcalc_song_detection/__init__.py`.
 `requirements*.txt` pin exact versions for CI and the release build.

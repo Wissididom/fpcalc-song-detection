@@ -1,5 +1,6 @@
 """Command line interface."""
 import argparse
+import dataclasses
 import logging
 import os
 import sys
@@ -7,8 +8,7 @@ import sys
 from . import __version__
 from .correlation import correlate, default_min_duration, default_threshold, get_audio_duration
 from .generate import generate
-
-SECONDS_PER_DAY = 24 * 60 * 60
+from .output import FORMATS, make_chapters, make_csv, make_json, make_songlist
 
 COMMANDS = ("search", "generate")
 
@@ -33,6 +33,15 @@ def parse_args(argv=None):
     search.add_argument("-sf", "--search-file", required=True, help="file to search through for songs")
     search.add_argument("-fp", "--fingerprints", default="fingerprints", help="fingerprints directory (default: %(default)s)")
     search.add_argument("-s", "--seconds", action="store_true", help="include seconds in timestamps (H:mm:ss instead of H:mm)")
+    search.add_argument("-F", "--format", choices=FORMATS, default="text",
+                        help="text: a song list (default), json/csv: all details including end times and scores, "
+                             "chapters: YouTube chapters for a video description")
+    search.add_argument("--no-folders", action="store_true",
+                        help="show only song names, without the folders they're in below the fingerprints folder")
+    search.add_argument("--intro-title", default="Intro", metavar="TITLE",
+                        help="chapters: title of the chapter before the first song (default: %(default)s)")
+    search.add_argument("--gap-title", metavar="TITLE",
+                        help="chapters: add a chapter with this title where there's no music for 10 s or more")
     search.add_argument("-t", "--threshold", type=percentage, default=default_threshold * 100,
                         help="minimum correlation in percent for a part of a song to count as matching (default: %(default).0f)")
     search.add_argument("-d", "--min-duration", type=positive_int, default=default_min_duration, metavar="SECONDS",
@@ -65,34 +74,6 @@ def positive_int(value):
     return value
 
 
-def format_timestamp(total_seconds, show_days=False, show_seconds=False):
-    """
-    Format an offset in seconds as H:mm (or D:HH:mm when show_days is set),
-    optionally followed by :ss.
-    """
-    total_seconds = int(total_seconds)
-    days, rest = divmod(total_seconds, SECONDS_PER_DAY)
-    hours, rest = divmod(rest, 3600)
-    minutes, seconds = divmod(rest, 60)
-    if show_days:
-        timestamp = f"{days}:{hours:02}:{minutes:02}"
-    else:
-        timestamp = f"{days * 24 + hours}:{minutes:02}"
-    if show_seconds:
-        timestamp += f":{seconds:02}"
-    return timestamp
-
-def make_songlist(found_songs, duration=0, show_seconds=False):
-    """
-    Build the song list from Match objects.
-    Days are only shown when the searched file is longer than 24 hours.
-    """
-    show_days = duration > SECONDS_PER_DAY
-    lines = []
-    for match in found_songs:
-        lines.append(f"{format_timestamp(round(match.start), show_days, show_seconds)} - {match.song}")
-    return "\n".join(lines)
-
 def main(argv=None):
     args = parse_args(argv)
     # progress goes to stderr, so stdout holds only the song list
@@ -101,4 +82,14 @@ def main(argv=None):
         _processed, _skipped, failed = generate(args.songs, args.fingerprints, jobs=args.jobs, force=args.force)
         sys.exit(1 if failed else 0)
     found_songs = correlate(args.search_file, args.fingerprints, threshold=args.threshold / 100, min_duration=args.min_duration)
-    print(make_songlist(found_songs, get_audio_duration(args.search_file), args.seconds))
+    duration = get_audio_duration(args.search_file)
+    if args.no_folders:
+        found_songs = [dataclasses.replace(m, song=m.song.rsplit("/", 1)[-1]) for m in found_songs]
+    if args.format == "json":
+        print(make_json(found_songs, args.search_file, duration, args.threshold, args.min_duration))
+    elif args.format == "csv":
+        print(make_csv(found_songs, duration))
+    elif args.format == "chapters":
+        print(make_chapters(found_songs, duration, intro_title=args.intro_title, gap_title=args.gap_title))
+    else:
+        print(make_songlist(found_songs, duration, args.seconds))
