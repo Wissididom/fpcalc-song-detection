@@ -1,5 +1,6 @@
 name: Build
 
+# Read-only by default; only the nightly job below gets more.
 permissions:
   contents: read
 
@@ -10,19 +11,28 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Superseded pull request runs are cancelled; runs on main always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     name: lint & test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
           cache: pip
+          cache-dependency-path: requirements*.txt
 
       - name: Install fpcalc and ffmpeg
         run: |
@@ -30,12 +40,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends libchromaprint-tools ffmpeg
 
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt
+        run: pip install -r requirements-dev.txt
 
-      - name: Lint
+      - name: Lint Python
         run: ruff check --output-format=github .
+
+      - name: Lint workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor --format=github .
 
       - name: Test
         run: python -m pytest -v
@@ -43,6 +56,7 @@ jobs:
   build:
     name: build
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       matrix:
         # os: [windows-latest, ubuntu-latest, macos-latest]
@@ -50,18 +64,19 @@ jobs:
       fail-fast: false
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
+      # No dependency cache here: this job's output is published, so it
+      # must not depend on cache contents written by other runs.
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-          cache: pip
 
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller
+        run: pip install -r requirements-build.txt
 
       - name: Build
         run: pyinstaller --noconfirm --name fpcalc-song-detection main.py
@@ -74,7 +89,7 @@ jobs:
           tar -czf fpcalc-song-detection-linux-x86_64.tar.gz -C dist fpcalc-song-detection
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fpcalc-song-detection-${{ matrix.os }}
           path: fpcalc-song-detection-linux-x86_64.tar.gz
@@ -85,18 +100,27 @@ jobs:
     needs: [test, build]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
-      contents: write
+      contents: write # recreate the nightly release and tag
+      id-token: write # sign the build provenance attestation
+      attestations: write # store the build provenance attestation
+    # Queue instead of cancelling, so a release is never left half-replaced.
     concurrency:
       group: nightly-release
-      cancel-in-progress: true
+      cancel-in-progress: false
     steps:
       - name: Download artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: fpcalc-song-detection-*
           merge-multiple: true
           path: release
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*
 
       - name: Publish nightly release
         env:
