@@ -44,12 +44,6 @@ max_index_key_occurrences = 20
 # dropped from song names
 audio_extensions = ('.mp3', '.flac', '.ogg', '.opus', '.m4a', '.aac', '.wav', '.wma', '.mp4', '.webm', '.mka', '.aiff', '.aif')
 
-def get_audio_duration(filename):
-    out = subprocess.check_output(
-        ['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', filename]
-    )
-    return int(float(out))
-
 def parse_fingerprint(fpcalc_output, source):
     """
     Parse the raw fingerprint out of `fpcalc -raw` output.
@@ -67,12 +61,19 @@ def parse_fingerprint(fpcalc_output, source):
 def calculate_fingerprint(filename):
     """
     Calculate the fingerprint of the whole of 'filename' with fpcalc.
+
+    Returns the fingerprint and the file's duration in seconds: the one
+    fpcalc reports, or estimated from the fingerprint's length.
     """
     log.info("Calculating fingerprint of %s", filename)
     proc = subprocess.run(['fpcalc', '-raw', '-length', '0', filename], capture_output=True, text=True)
     if proc.returncode != 0:
         raise RuntimeError(f"fpcalc failed: {proc.stderr.strip()}")
-    return parse_fingerprint(proc.stdout, f"fpcalc output for {filename}")
+    fingerprint = parse_fingerprint(proc.stdout, f"fpcalc output for {filename}")
+    duration = parse_duration(proc.stdout)
+    if duration is None:
+        duration = len(fingerprint) * item_duration + fingerprint_tail_time
+    return fingerprint, duration
 
 def get_fingerprints(dirname):
     result = []
@@ -351,9 +352,10 @@ def correlate(source_file, fingerprints_dir, threshold=default_threshold, min_du
     Unless `exhaustive` is set, only songs the SourceIndex finds are compared
     in full.
 
-    Returns a list of Match objects sorted by start time.
+    Returns a list of Match objects sorted by start time, and the duration
+    of `source_file` in seconds.
     """
-    source_fingerprint = calculate_fingerprint(source_file)
+    source_fingerprint, source_duration = calculate_fingerprint(source_file)
     index = None if exhaustive else SourceIndex(source_fingerprint)
     compared = 0
     segment_items = int(segment_time / item_duration)
@@ -387,4 +389,4 @@ def correlate(source_file, fingerprints_dir, threshold=default_threshold, min_du
             found_songs.append(match)
     log.info("Compared %d song(s) in full%s", compared, "" if index is None else " (the others were ruled out by the index)")
     found_songs.sort(key=lambda match: (match.start, match.song))
-    return found_songs
+    return found_songs, source_duration

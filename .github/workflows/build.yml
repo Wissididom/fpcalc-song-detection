@@ -76,7 +76,8 @@ jobs:
         with:
           python-version: "3.14"
 
-      # Without these the end-to-end tests are skipped (as on Windows).
+      # Without fpcalc the end-to-end tests are skipped. ffmpeg is only used
+      # to also test MP3 songs; without it (on Windows) they're WAV files.
       - name: Install fpcalc and ffmpeg (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -86,6 +87,22 @@ jobs:
       - name: Install fpcalc and ffmpeg (macOS)
         if: runner.os == 'macOS'
         run: brew install chromaprint ffmpeg
+
+      # The official Chromaprint build, pinned by its SHA-256 (the release
+      # publishes no checksums; computed from the v1.6.2 download).
+      - name: Install fpcalc (Windows)
+        if: runner.os == 'Windows'
+        env:
+          FPCALC_URL: https://github.com/acoustid/chromaprint/releases/download/v1.6.2/chromaprint-fpcalc-1.6.2-windows-x86_64.zip
+          FPCALC_SHA256: b74369726676670af3ab0eadff45f960cf969fdf4a87a971ba37eaf8d530e874
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'fpcalc.zip'
+          Invoke-WebRequest -Uri $env:FPCALC_URL -OutFile $zip
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+          if ($hash -ne $env:FPCALC_SHA256) { throw "fpcalc download has SHA-256 $hash, expected $env:FPCALC_SHA256" }
+          $dir = Join-Path $env:RUNNER_TEMP 'fpcalc'
+          Expand-Archive -Path $zip -DestinationPath $dir
+          Join-Path $dir 'chromaprint-fpcalc-1.6.2-windows-x86_64' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Install dependencies
         run: pip install -r requirements-dev.txt

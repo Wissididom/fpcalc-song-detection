@@ -15,12 +15,17 @@ each song appears. It's based on [kdave/audio-compare](https://github.com/kdave/
 
 ## Requirements
 
-These tools must be on your `PATH`:
+`fpcalc` must be on your `PATH`:
 
-| Tool | Package |
+| OS | Package |
 |---|---|
-| `fpcalc` | Arch: `chromaprint` · Debian/Ubuntu: `libchromaprint-tools` · macOS: `brew install chromaprint` |
-| `ffmpeg`, `ffprobe` | `ffmpeg` |
+| Arch | `chromaprint` |
+| Debian/Ubuntu | `libchromaprint-tools` |
+| macOS | `brew install chromaprint` |
+| Windows | `fpcalc.exe` from the [Chromaprint releases](https://github.com/acoustid/chromaprint/releases/latest) (`chromaprint-fpcalc-…-windows-x86_64.zip`) |
+
+fpcalc is built with ffmpeg and reads any audio or video format it can, so you
+don't need to install ffmpeg yourself.
 
 To run from source you also need Python ≥ 3.12.
 
@@ -47,8 +52,7 @@ cd fpcalc-song-detection
 ```
 
 On Windows, unzip it and run `fpcalc-song-detection.exe` from a terminal. You
-still need `fpcalc` and `ffmpeg` installed and on your `PATH`. For Windows,
-`fpcalc` is in the [Chromaprint downloads](https://acoustid.org/chromaprint).
+still need [`fpcalc`](#requirements) on your `PATH`.
 
 The macOS build isn't signed. If macOS refuses to open it, remove the
 quarantine flag once: `xattr -dr com.apple.quarantine fpcalc-song-detection`.
@@ -258,8 +262,9 @@ python -m pytest
 ```
 
 The end-to-end test (`tests/test_end_to_end.py`) generates songs and a mix,
-then runs the `generate` and `search` commands on them. It's skipped if `fpcalc` or
-`ffmpeg` is missing. CI runs lint (ruff for Python, [zizmor](https://docs.zizmor.sh) for the
+then runs the `generate` and `search` commands on them. It's skipped if `fpcalc`
+is missing; with `ffmpeg` the songs are MP3s, otherwise WAV files. CI runs
+it on Linux, macOS and Windows, and runs lint (ruff for Python, [zizmor](https://docs.zizmor.sh) for the
 GitHub Actions workflows) and tests on every push and pull request.
 The nightly release is only published when they pass.
 
