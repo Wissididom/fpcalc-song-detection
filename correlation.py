@@ -122,11 +122,14 @@ def compare(listx, listy, span, step):
     return corr_xy
 
 # return index of maximum value in list
+# (None entries, from offsets with too little overlap, are ignored)
 def max_index(listx):
     max_index = 0
-    max_value = listx[0]
+    max_value = None
     for i, value in enumerate(listx):
-        if value > max_value:
+        if value is None:
+            continue
+        if max_value is None or value > max_value:
             max_value = value
             max_index = i
     return max_index
@@ -150,7 +153,8 @@ def is_match(corr_scores, threshold=0.75, min_consistent_offsets=3, max_offset_d
     Returns:
         bool: True if match conditions met, False otherwise.
     """
-    high_corrs = [(c, o) for c, o in corr_scores if c >= threshold]
+    # c is None for offsets where the overlap was below min_overlap
+    high_corrs = [(c, o) for c, o in corr_scores if c is not None and c >= threshold]
     if len(high_corrs) < min_consistent_offsets:
         # Not enough high correlation points to call a match
         return False
