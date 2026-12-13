@@ -1,0 +1,45 @@
+import pytest
+
+from main import format_timestamp, make_songlist
+
+
+@pytest.mark.parametrize(
+    ("seconds", "show_days", "show_seconds", "expected"),
+    [
+        (0, False, False, "0:00"),
+        (5, False, False, "0:00"),
+        (252, False, False, "0:04"),
+        (252, False, True, "0:04:12"),
+        (3767, False, False, "1:02"),
+        (3767, False, True, "1:02:47"),
+        (86399, False, True, "23:59:59"),
+        (252.9, False, True, "0:04:12"),
+        (0, True, False, "0:00:00"),
+        (3767, True, False, "0:01:02"),
+        (90061, True, False, "1:01:01"),
+        (90061, True, True, "1:01:01:01"),
+        (200000, True, True, "2:07:33:20"),
+    ],
+)
+def test_format_timestamp(seconds, show_days, show_seconds, expected):
+    assert format_timestamp(seconds, show_days, show_seconds) == expected
+
+
+SONGS = [("Artist/A", 95.0, 60.4), ("Artist/B", 93.0, 3767.0), ("Artist/B", 90.0, 4000.0)]
+
+
+def test_make_songlist_short_input():
+    assert make_songlist(SONGS, duration=5000) == "0:01 - Artist/A\n1:02 - Artist/B\n1:06 - Artist/B"
+
+
+def test_make_songlist_with_seconds():
+    assert make_songlist(SONGS[:1], duration=5000, show_seconds=True) == "0:01:00 - Artist/A"
+
+
+def test_make_songlist_adds_days_only_for_inputs_over_24_hours():
+    assert make_songlist(SONGS[:1], duration=24 * 3600) == "0:01 - Artist/A"
+    assert make_songlist(SONGS[:1], duration=24 * 3600 + 1) == "0:00:01 - Artist/A"
+
+
+def test_make_songlist_empty():
+    assert make_songlist([], duration=100) == ""

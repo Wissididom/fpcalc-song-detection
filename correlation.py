@@ -22,7 +22,9 @@ min_overlap_time = 30
 default_threshold = 0.75
 
 def get_audio_duration(filename):
-    out = subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', filename])
+    out = subprocess.check_output(
+        ['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', filename]
+    )
     return int(float(out))
 
 def parse_fingerprint(fpcalc_output, source):
@@ -51,7 +53,7 @@ def calculate_fingerprint(filename):
 
 def get_fingerprints(dirname):
     result = []
-    for root, dirs, files in os.walk(dirname):
+    for root, _dirs, files in os.walk(dirname):
         for file in files:
             result.append(root + os.sep + file)
     return sorted(result)
@@ -71,7 +73,7 @@ def song_name(fingerprint_path, fingerprints_dir):
     return name
 
 def get_fingerprint(filename):
-    with open(filename, "r") as f:
+    with open(filename) as f:
         return parse_fingerprint(f.read(), filename)
 
 def similarity_curve(source, song, min_overlap):
