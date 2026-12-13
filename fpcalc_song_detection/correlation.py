@@ -1,6 +1,7 @@
 """Fingerprinting and matching of songs against a long recording."""
 import logging
 import os
+import re
 import subprocess
 from dataclasses import dataclass
 
@@ -11,9 +12,6 @@ log = logging.getLogger(__name__)
 # duration of one Chromaprint fingerprint item in seconds
 # (11025 Hz sample rate, 4096-sample frames with 2/3 overlap)
 item_duration = 4096 / 3 / 11025
-# at most this many seconds from the start of each song are compared
-# (fpcalc-gen stores the first 500 seconds of every song)
-sample_time = 500
 # songs are matched in segments of this many seconds, so a song that is
 # cut in, cut short or partly talked over is still found
 segment_time = 20
@@ -99,9 +97,34 @@ def song_name(fingerprint_path, fingerprints_dir):
         name = root
     return name
 
-def get_fingerprint(filename):
+def parse_duration(fpcalc_output):
+    """The DURATION fpcalc reports: the whole file's, in whole seconds (or None)."""
+    match = re.search(r'^DURATION=(\d+)', fpcalc_output, re.MULTILINE)
+    return int(match.group(1)) if match else None
+
+
+def read_fingerprint_file(filename):
+    """The fingerprint in a .fpcalc file and the audio duration it reports."""
     with open(filename) as f:
-        return parse_fingerprint(f.read(), filename)
+        content = f.read()
+    return parse_fingerprint(content, filename), parse_duration(content)
+
+
+def get_fingerprint(filename):
+    return read_fingerprint_file(filename)[0]
+
+
+def covers_whole_song(fingerprint, duration):
+    """
+    Whether a fingerprint covers its whole song, judged by the DURATION fpcalc
+    reported. Fingerprints made by older versions (or with generate --length)
+    stop after the first part of long songs.
+    """
+    if duration is None:
+        return True
+    covered = len(fingerprint) * item_duration + fingerprint_tail_time
+    # DURATION is rounded down to whole seconds
+    return covered >= duration - 1
 
 def similarity_curve(source, song, min_overlap):
     """
@@ -279,7 +302,9 @@ def find_plays(source, song, threshold, min_items, segment_items, window, correc
 
     plays = []
     for count, score, first, end, start in sorted(candidates, key=lambda c: (-c[0], -c[1])):
-        if all(abs(start - other_start) >= len(song) for *_, other_start in plays):
+        # a song can't be heard twice at the same time: of overlapping plays
+        # (e.g. a repeated chorus matching at another alignment) keep the best
+        if all(end <= other_first or first >= other_end for _, _, other_first, other_end, _ in plays):
             plays.append((count, score, first, end, start))
     return sorted((first, end, score) for _, score, first, end, _ in plays)
 
@@ -331,7 +356,6 @@ def correlate(source_file, fingerprints_dir, threshold=default_threshold, min_du
     source_fingerprint = calculate_fingerprint(source_file)
     index = None if exhaustive else SourceIndex(source_fingerprint)
     compared = 0
-    sample_items = int(sample_time / item_duration)
     segment_items = int(segment_time / item_duration)
     window = int(edge_window_time / item_duration)
     correction = round(edge_correction_time / item_duration)
@@ -339,7 +363,7 @@ def correlate(source_file, fingerprints_dir, threshold=default_threshold, min_du
     found_songs = []
     for fingerprint_file in get_fingerprints(fingerprints_dir):
         try:
-            song = get_fingerprint(fingerprint_file)[:sample_items]
+            song, song_duration = read_fingerprint_file(fingerprint_file)
         except ValueError as e:
             log.warning("Skipping fingerprint: %s", e)
             continue
@@ -355,7 +379,7 @@ def correlate(source_file, fingerprints_dir, threshold=default_threshold, min_du
         # songs shorter than min_duration must be heard almost completely
         min_items = min(int(min_duration / item_duration), int(len(song) * 0.8))
         plays = find_plays(source_fingerprint, song, threshold, min_items, segment_items, window, correction,
-                           tail=tail, song_complete=len(song) < sample_items)
+                           tail=tail, song_complete=covers_whole_song(song, song_duration))
         log.debug("%s: %d play(s)", name, len(plays))
         for first, end, score in plays:
             match = Match(name, first * item_duration, end * item_duration, score * 100.0)

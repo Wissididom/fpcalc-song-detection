@@ -113,8 +113,11 @@ status 1.
 | `-o`, `--fingerprints` | `fingerprints` | Where to write the fingerprints |
 | `-j`, `--jobs` | number of CPUs | Songs to fingerprint in parallel |
 | `-f`, `--force` | off | Also re-create fingerprints that already exist |
+| `-l`, `--length` | `0` | Only fingerprint the first this many seconds of each song (`0`: the whole song) |
 
-(This replaces the old `fpcalc-gen` script and writes exactly the same files.)
+(This replaces the old `fpcalc-gen` script. That one only fingerprinted the
+first 500 s of each song; `generate` fingerprints whole songs, so long songs
+are also recognised by their later parts.)
 
 ### 2. Search a file
 
@@ -179,7 +182,7 @@ searched file is longer than 24 hours, a day field is added in front:
    file's, all at the same alignment. Only songs with at least 10 such
    items are compared in full; the rest are skipped. This makes large
    libraries fast (about 0.2 ms per song that isn't played).
-3. Each remaining song's fingerprint (its first 500 s at most) is split into 20 s
+3. Each remaining song's fingerprint is split into 20 s
    segments. Every segment is compared with the searched file's fingerprint
    at **every** position. The score at a position is the share of matching
    bits. Unrelated audio scores around 50 %, and the right part of a song
@@ -191,11 +194,12 @@ searched file is longer than 24 hours, a day field is added in front:
 5. If the song's first (last) segment matched, the play starts (ends) where
    the song does. Otherwise the cut is found to about a second by following
    the match outwards.
-6. A play must be heard for at least 40 s (`--min-duration`). Of plays of the
-   same song closer together than its length, only the one with the most
-   matching segments counts. This also drops short previews, like a song
-   selection menu playing part of a song shortly before it's played for real.
-   A song that plays twice is found twice.
+6. A play must be heard for at least 40 s (`--min-duration`). This drops
+   short previews, like a song selection menu playing part of a song shortly
+   before it's played for real. Of plays of the same song that overlap in
+   time (e.g. a repeated chorus matching at another alignment), only the one
+   with the most matching segments counts. A song that plays twice is found
+   twice, even if different parts of it are played.
 
 Timestamps are where a song is first heard, accurate to about a second.
 
@@ -215,7 +219,6 @@ These constants live in `correlation.py`:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `sample_time` | `500` | Seconds from the start of each song that are compared. Also the length `generate` fingerprints. |
 | `segment_time` | `20` | Length of the segments songs are matched in |
 | `default_threshold` | `0.75` | Default for `--threshold` |
 | `default_min_duration` | `40` | Default for `--min-duration` |
@@ -223,9 +226,10 @@ These constants live in `correlation.py`:
 
 ## Limitations
 
-- Only the first 500 s of a song are fingerprinted, so a longer song's end
-  time is at most 500 s after its start, and later parts of it aren't
-  recognised on their own.
+- Fingerprints made before whole songs were fingerprinted (by `fpcalc-gen`
+  or older versions) only cover the first 500 s of each song. They still
+  work, but later parts of longer songs aren't recognised. Re-create them
+  with `generate --force`.
 - Songs that are very quiet, heavily talked over, pitched or sped up may not
   be detected.
 - Very short songs (under `--min-duration`) must be heard almost completely
