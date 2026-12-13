@@ -6,7 +6,7 @@ import os
 import sys
 
 from . import __version__
-from .correlation import correlate, default_min_duration, default_threshold, get_audio_duration
+from .correlation import correlate, default_min_duration, default_threshold
 from .generate import generate
 from .output import FORMATS, make_chapters, make_csv, make_json, make_songlist
 
@@ -88,11 +88,10 @@ def main(argv=None):
             args.songs, args.fingerprints, jobs=args.jobs, force=args.force, length=args.length, prune=args.prune,
         )
         sys.exit(1 if failed else 0)
-    found_songs = correlate(
+    found_songs, duration = correlate(
         args.search_file, args.fingerprints,
         threshold=args.threshold / 100, min_duration=args.min_duration, exhaustive=args.exhaustive,
     )
-    duration = get_audio_duration(args.search_file)
     if args.no_folders:
         found_songs = [dataclasses.replace(m, song=m.song.rsplit("/", 1)[-1]) for m in found_songs]
     if args.format == "json":

@@ -1,5 +1,6 @@
 """
-Runs the generate and search commands on generated audio. Needs fpcalc and ffmpeg.
+Runs the generate and search commands on generated audio. Needs fpcalc; with
+ffmpeg, the songs are also converted to MP3 to test a compressed format.
 """
 import json
 import os
@@ -14,9 +15,7 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RATE = 11025
 
-pytestmark = pytest.mark.skipif(
-    not (shutil.which("fpcalc") and shutil.which("ffmpeg")), reason="needs fpcalc and ffmpeg"
-)
+pytestmark = pytest.mark.skipif(not shutil.which("fpcalc"), reason="needs fpcalc")
 
 
 def make_song(seed, seconds):
@@ -38,8 +37,15 @@ def write_wav(path, samples):
         f.writeframes((numpy.clip(samples, -1, 1) * 20000).astype("<i2").tobytes())
 
 
-def to_mp3(wav, mp3):
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(wav), str(mp3)], check=True)
+def save_song(path, samples):
+    """Save as path + ".mp3" if ffmpeg is available, else as path + ".wav"."""
+    if not shutil.which("ffmpeg"):
+        write_wav(f"{path}.wav", samples)
+        return
+    wav = f"{path}.tmp.wav"
+    write_wav(wav, samples)
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", wav, f"{path}.mp3"], check=True)
+    os.remove(wav)
 
 
 def run_cli(cwd, *args):
@@ -60,8 +66,7 @@ def test_finds_songs_at_their_positions(tmp_path):
     audio = {name: make_song(seed, 60) for name, seed in songs.items()}
     for name, samples in audio.items():
         (tmp_path / "songs" / name).parent.mkdir(parents=True, exist_ok=True)
-        write_wav(tmp_path / "tmp.wav", samples)
-        to_mp3(tmp_path / "tmp.wav", tmp_path / "songs" / f"{name}.mp3")
+        save_song(tmp_path / "songs" / name, samples)
 
     # 5 minutes of quiet noise; Song C starts 40 s before the end and is cut off
     mix = numpy.random.default_rng(9).normal(0, 0.05, RATE * 300)
